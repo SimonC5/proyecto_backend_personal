@@ -64,6 +64,8 @@ Las ramas de servicios no deben fusionarse entre sí ni en `main`. Puede usar re
 4. Configure cada servicio con su propia cadena `DATABASE_URL`, usando SSL.
 5. El servicio de autenticación utiliza únicamente el esquema `authentication`; gestión utiliza únicamente `personal_management`. Reportes no tiene conexión a base de datos.
 
+Si no tienes acceso al SQL Editor, instala primero las dependencias de `srv-autenticacion`, configura `DATABASE_URL` en `srv-autenticacion/.env` y, desde la raíz del proyecto, ejecuta `node scripts/setupDatabase.js`. El script aplica ambos archivos SQL usando `pg`; no imprime ni guarda la cadena de conexión. Ejecútalo una sola vez por entorno; los scripts SQL usan operaciones idempotentes.
+
 ## Instalación local
 
 En cada carpeta de servicio:
