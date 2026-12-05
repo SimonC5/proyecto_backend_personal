@@ -1,7 +1,10 @@
-const axios=require('axios'),PDFDocument=require('pdfkit');
+const axios=require('axios').create(),PDFDocument=require('pdfkit');
+axios.interceptors.request.use(config=>{config.timeout=Number(process.env.GESTION_TIMEOUT_MS||10000);return config;});
 async function obtenerPersonas(token){
   const base=(process.env.GESTION_URL||'').replace(/\/$/,'');
   if(!base)throw Object.assign(new Error(),{status:503,publicMessage:'GESTION_URL no está configurada'});
+  const timeout=Number(process.env.GESTION_TIMEOUT_MS||10000);
+  if(!Number.isSafeInteger(timeout)||timeout<=0)throw Object.assign(new Error('GESTION_TIMEOUT_MS debe ser un entero positivo'),{status:503,publicMessage:'GESTION_TIMEOUT_MS debe ser un entero positivo'});
   const response=await axios.get(`${base}/api/usuarios/reporte`,{headers:{Authorization:`Bearer ${token}`},timeout:30000});
   return response.data;
 }

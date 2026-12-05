@@ -98,6 +98,7 @@ Revise cada `.env.example`. Variables importantes:
 - `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_CALLBACK_URL`.
 - `APP_REDIRECT_URL`: URL de retorno con el código de un solo uso.
 - `GESTION_URL`: dirección HTTPS pública de gestión en producción.
+- `GESTION_TIMEOUT_MS`: tiempo máximo de espera de Reportes para Gestión (10 000 ms por defecto).
 
 Genere secretos largos y aleatorios. Nunca escriba credenciales reales en el repositorio.
 
@@ -172,7 +173,9 @@ Códigos principales: 400 validación, 401 token/credenciales, 403 cuenta no ver
 
 ## Postman
 
-Importe `postman/backend_personal.postman_collection.json`. Configure las variables `authUrl`, `gestionUrl`, `reportesUrl`, `token` y `codigoVerificacion`. Para verificar el registro use el código recibido en el correo real.
+Importe `postman/backend_personal.postman_collection.json`. Las URL iniciales apuntan a Render; para pruebas locales cambie `authUrl`, `gestionUrl` y `reportesUrl` a `http://localhost:3001`, `http://localhost:3000` y `http://localhost:3002`. Configure `correoPrueba` y `passwordPrueba` con una cuenta propia. Ejecute **Registrar**, copie el código recibido por correo a `codigoVerificacion` y ejecute **Verificar correo**; después ejecute **Login**, que guarda el JWT en `token`. Las carpetas de Gestión y Reportes usan ese token como Bearer. La colección incluye listado y operaciones CRUD de personas, teléfonos, redes sociales y perfiles sociales, además del endpoint de reporte y descarga del PDF.
+
+Para descargar el PDF, ejecute **Reportes → Descargar PDF** con una sesión vigente y guarde la respuesta como archivo desde Postman. Los inicios de OAuth deben completarse en un navegador; si el flujo entrega un código de un solo uso, introdúzcalo en `codigoOauth` y ejecute **Canjear código OAuth**. No comparta ni suba tokens, códigos, contraseñas o datos personales.
 
 ## Despliegue en Render
 
@@ -185,9 +188,9 @@ Cree un Web Service por rama. Para cada uno:
 
 Para reportes, `GESTION_URL` debe ser la URL pública HTTPS de gestión. En los tres servicios configure el mismo `JWT_SECRET`. No use URLs de preview protegidas por autenticación de la plataforma.
 
-## Pruebas y evidencias pendientes del aprendiz
+## Pruebas y evidencias
 
-Agregar capturas reales en `docs/evidencias/` de: despliegue de cada rama, correo de verificación recibido, login, OAuth Google, OAuth Facebook, CRUD de cada recurso, errores controlados y descarga del PDF. Guarde `docs/reporte_ejemplo.pdf` generado por el servicio desplegado. No invente capturas ni incluya secretos.
+Las capturas de las respuestas de salud de Render están en `docs/evidencias/`. Agregue allí capturas reales adicionales de correo de verificación, OAuth y CRUD solo si la evaluación requiere evidencia visual; oculte tokens, claves y datos personales. No invente capturas. No suba el PDF de producción si contiene información personal; use datos ficticios para un ejemplo compartible.
 
 ## Git: historial progresivo sugerido
 

@@ -9,7 +9,7 @@ process.env.GOOGLE_CALLBACK_URL = '';
 const jwt = require('jsonwebtoken');
 const auth = require('../src/middleware/auth');
 const {errorHandler} = require('../src/middleware/errors');
-const {issueJwt,register,startOAuth,exchangeOAuthCode,validateOAuthCallback} = require('../src/services/authService');
+const {issueJwt,register,verify,resend,login,startOAuth,exchangeOAuthCode,validateOAuthCallback} = require('../src/services/authService');
 
 function authorize(token) {
   let nextCalled = false;
@@ -37,6 +37,17 @@ test('rechaza solicitudes sin token y tokens vencidos', () => {
 test('rechaza datos de registro inválidos antes de conectarse a la base de datos', async () => {
   await assert.rejects(register({correo:'no-es-correo',nombre:'Prueba',password:'Password123'}),{status:400});
   await assert.rejects(register({correo:'prueba@example.test',nombre:'Prueba',password:'debil'}),{status:400});
+  await assert.rejects(register({correo:' prueba@example.test ',nombre:123,password:'Password123'}),{status:400,detalles:['nombre']});
+  await assert.rejects(register({correo:' prueba@example.test ',nombre:'a'.repeat(121),password:'Password123'}),{status:400,detalles:['nombre']});
+  await assert.rejects(register(null),{status:400,detalles:['body']});
+});
+
+test('valida correo, contraseña y código antes de consultar la base de datos', async () => {
+  await assert.rejects(login({correo:'invalido',password:'Password123'}),{status:400,detalles:['correo']});
+  await assert.rejects(login({correo:'prueba@example.test',password:''}),{status:400,detalles:['password']});
+  await assert.rejects(verify({correo:'prueba@example.test',codigo:123456}),{status:400,detalles:['codigo']});
+  await assert.rejects(verify(null),{status:400,detalles:['body']});
+  await assert.rejects(resend('correo-invalido'),{status:400,detalles:['correo']});
 });
 
 test('devuelve errores claros si OAuth no está configurado o el código está vacío', async () => {

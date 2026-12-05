@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const {Writable} = require('node:stream');
 const {once} = require('node:events');
+process.env.GESTION_TIMEOUT_MS = '10000';
 const {generarReporte} = require('../src/services/reportService');
 const reportController = require('../src/controllers/reportController');
 
@@ -51,6 +52,34 @@ test('responde 502 con un error claro cuando gestión no está disponible', asyn
     console.error = originalError;
   }
   assert.equal(response.statusCode,502);
+  assert.equal(response.body.error,'El servicio de gestión no está disponible');
+});
+
+test('responde 504 cuando gestión excede el timeout', async t => {
+  const server = http.createServer((_request,response) => {
+    setTimeout(() => {
+      if(!response.destroyed)response.end('[]');
+    },1000);
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => new Promise((resolve,reject) => server.close(error => error ? reject(error) : resolve())));
+  process.env.GESTION_URL = `http://127.0.0.1:${server.address().port}`;
+  const originalTimeout = process.env.GESTION_TIMEOUT_MS;
+  process.env.GESTION_TIMEOUT_MS = '500';
+  const response = {
+    headersSent:false,
+    status(code){this.statusCode=code;return this;},
+    json(body){this.body=body;return this;}
+  };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await reportController.people({headers:{authorization:'Bearer token'},user:{correo:'prueba@example.test'}},response);
+  } finally {
+    console.error = originalError;
+    process.env.GESTION_TIMEOUT_MS = originalTimeout;
+  }
+  assert.equal(response.statusCode,504);
   assert.equal(response.body.error,'El servicio de gestión no está disponible');
 });
 

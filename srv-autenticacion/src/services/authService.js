@@ -6,10 +6,25 @@ const { OAuth2Client } = require('google-auth-library');
 const {getPool} = require('../db');
 const {LoginStrategyFactory} = require('../strategies/loginStrategies');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
-const cleanEmail = value => String(value || '').trim().toLowerCase();
-const serviceError = (status, publicMessage) => Object.assign(new Error(publicMessage), {status, publicMessage});
-function validateEmail(correo) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo); }
-function validatePassword(p) { return typeof p === 'string' && p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p); }
+const serviceError = (status, publicMessage, detalles=[]) => Object.assign(new Error(publicMessage), {status, publicMessage, detalles});
+function requireObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw serviceError(400,'El cuerpo de la solicitud debe ser un objeto',['body']);
+}
+function cleanEmail(value) {
+  if (typeof value !== 'string') throw serviceError(400,'Correo obligatorio y debe ser texto',['correo']);
+  const correo=value.trim().toLowerCase();
+  if (correo.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))
+    throw serviceError(400,'Correo inválido',['correo']);
+  return correo;
+}
+function validatePassword(password) {
+  return typeof password === 'string' && password.length >= 8 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password);
+}
+function validateVerificationCode(codigo) {
+  if(typeof codigo!=='string'||!/^\d{6}$/.test(codigo))
+    throw serviceError(400,'El código debe contener seis dígitos',['codigo']);
+}
 function issueJwt(account) {
   return jwt.sign({sub:String(account.id),correo:account.correo},process.env.JWT_SECRET,
     {algorithm:'HS256',expiresIn:process.env.JWT_EXPIRES_IN || '2h'});
@@ -149,11 +164,14 @@ async function exchangeOAuthCode(code) {
     client.release();
   }
 }
-async function register({correo,nombre,password}) {
-  correo=cleanEmail(correo); nombre=String(nombre||'').trim();
-  if (!validateEmail(correo)) throw Object.assign(new Error(),{status:400,publicMessage:'Correo inválido',detalles:['correo']});
-  if (!nombre || nombre.length>120) throw Object.assign(new Error(),{status:400,publicMessage:'Nombre obligatorio (máximo 120 caracteres)',detalles:['nombre']});
-  if (!validatePassword(password)) throw Object.assign(new Error(),{status:400,publicMessage:'La contraseña requiere 8 caracteres, mayúscula, minúscula y número',detalles:['password']});
+async function register(data) {
+  requireObject(data);
+  const correo=cleanEmail(data.correo);
+  if(typeof data.nombre!=='string')throw serviceError(400,'Nombre obligatorio y debe ser texto',['nombre']);
+  const nombre=data.nombre.trim();
+  if (!nombre || nombre.length>120) throw serviceError(400,'Nombre obligatorio (máximo 120 caracteres)',['nombre']);
+  const password=data.password;
+  if (!validatePassword(password)) throw serviceError(400,'La contraseña requiere 8 caracteres, mayúscula, minúscula y número',['password']);
   const client=await getPool().connect();
   try {
     await client.query('BEGIN');
@@ -170,14 +188,17 @@ async function register({correo,nombre,password}) {
     return {mensaje:'Cuenta creada. Si el correo no llegó, solicite reenvío.'};
   } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }
-async function verify({correo,codigo}) {
-  correo=cleanEmail(correo);
+async function verify(data) {
+  requireObject(data);
+  const {correo,codigo}=data;
+  const email=cleanEmail(correo);
+  validateVerificationCode(codigo);
   const client=await getPool().connect();
   try {
     await client.query('BEGIN');
     const {rows}=await client.query(`SELECT v.id,v.code_hash,v.attempts,(v.expires_at>NOW()) AS vigente,a.id account_id
       FROM authentication.verification_codes v JOIN authentication.accounts a ON a.id=v.account_id
-      WHERE a.correo=$1 AND v.used=false ORDER BY v.id DESC LIMIT 1 FOR UPDATE`,[correo]);
+      WHERE a.correo=$1 AND v.used=false ORDER BY v.id DESC LIMIT 1 FOR UPDATE`,[email]);
     const v=rows[0];
     if (!v || !v.vigente || v.attempts>=5) throw Object.assign(new Error(),{status:400,publicMessage:'Código inválido o vencido'});
     if (hash(String(codigo||''))!==v.code_hash) {
@@ -202,7 +223,11 @@ async function resend(correo) {
   return {mensaje:'Código reenviado'};
 }
 async function login(data) {
-  const account=await LoginStrategyFactory.create('email').authenticate({correo:cleanEmail(data.correo),password:data.password});
+  requireObject(data);
+  const correo=cleanEmail(data.correo);
+  if(typeof data.password!=='string'||!data.password)
+    throw serviceError(400,'Contraseña obligatoria y debe ser texto',['password']);
+  const account=await LoginStrategyFactory.create('email').authenticate({correo,password:data.password});
   return {token:issueJwt(account),tipo:'Bearer'};
 }
 module.exports={register,verify,resend,login,issueJwt,hash,startOAuth,completeOAuth,exchangeOAuthCode,validateOAuthCallback};

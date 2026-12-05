@@ -1,7 +1,7 @@
 const {q}=require('./repository');
 class Person {
   #nombre; #apellido; #fecha; #ciudad;
-  constructor(d){const v=require('../services/validation');this.#nombre=v.text(d.nombre,'nombre',80);this.#apellido=v.text(d.apellido,'apellido',80);this.#fecha=v.date(d.fecha_nacimiento);this.#ciudad=v.text(d.ciudad,'ciudad',100);}
+  constructor(d){const v=require('../services/validation');d=v.object(d);this.#nombre=v.text(d.nombre,'nombre',80);this.#apellido=v.text(d.apellido,'apellido',80);this.#fecha=v.date(d.fecha_nacimiento);this.#ciudad=v.text(d.ciudad,'ciudad',100);}
   values(){return [this.#nombre,this.#apellido,this.#fecha,this.#ciudad];}
 }
 const personModel={
