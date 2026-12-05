@@ -1,0 +1,2 @@
+exports.notFound=(_q,res)=>res.status(404).json({error:'Ruta no encontrada',detalles:[]});
+exports.errorHandler=(e,_q,res,_n)=>{console.error(e);if(e.code==='23505')return res.status(409).json({error:'Registro duplicado',detalles:[]});if(e.code==='23503')return res.status(409).json({error:'El registro está relacionado con otros datos',detalles:[]});res.status(e.status||500).json({error:e.publicMessage||'Error interno',detalles:e.detalles||[]});};
