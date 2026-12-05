@@ -51,7 +51,14 @@ async function getOAuthProfile(provider,code) {
   const config = oauthConfig(provider);
   if (provider === 'google') {
     const client = new OAuth2Client(config.clientId,config.clientSecret,config.callbackUrl);
-    const {tokens} = await client.getToken(code);
+    let tokens;
+    try {
+      ({tokens} = await client.getToken(code));
+    } catch (error) {
+      if (error?.response?.status === 401 || error?.response?.data?.error === 'invalid_client')
+        throw serviceError(401,'Google rechazó las credenciales OAuth. Revisa el Client Secret configurado');
+      throw error;
+    }
     if (!tokens.id_token) throw serviceError(401,'Google no devolvió un token de identidad');
     const ticket = await client.verifyIdToken({idToken:tokens.id_token,audience:config.clientId});
     const profile = ticket.getPayload();
@@ -168,11 +175,11 @@ async function verify({correo,codigo}) {
   const client=await getPool().connect();
   try {
     await client.query('BEGIN');
-    const {rows}=await client.query(`SELECT v.id,v.code_hash,v.attempts,v.expires_at,a.id account_id
+    const {rows}=await client.query(`SELECT v.id,v.code_hash,v.attempts,(v.expires_at>NOW()) AS vigente,a.id account_id
       FROM authentication.verification_codes v JOIN authentication.accounts a ON a.id=v.account_id
       WHERE a.correo=$1 AND v.used=false ORDER BY v.id DESC LIMIT 1 FOR UPDATE`,[correo]);
     const v=rows[0];
-    if (!v || new Date(v.expires_at)<new Date() || v.attempts>=5) throw Object.assign(new Error(),{status:400,publicMessage:'Código inválido o vencido'});
+    if (!v || !v.vigente || v.attempts>=5) throw Object.assign(new Error(),{status:400,publicMessage:'Código inválido o vencido'});
     if (hash(String(codigo||''))!==v.code_hash) {
       await client.query('UPDATE authentication.verification_codes SET attempts=attempts+1 WHERE id=$1',[v.id]);
       await client.query('COMMIT');
