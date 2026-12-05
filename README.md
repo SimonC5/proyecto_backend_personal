@@ -78,6 +78,7 @@ npm start
 
 Configure primero las variables del `.env`. No suba ese archivo a Git. En Windows puede copiar `.env.example` y renombrar la copia a `.env`.
 Ejecute `npm test` en cada carpeta para validar JWT, entradas, errores OAuth sin credenciales y generación del PDF con una respuesta de gestión local de prueba.
+Con los tres servicios levantados y un `.env` válido en Gestión, ejecute `node scripts/smokeCrud.js` desde la raíz para probar CRUD real contra Supabase. El script crea datos temporales y los limpia al terminar.
 
 Orden recomendado:
 1. Inicie autenticación.
