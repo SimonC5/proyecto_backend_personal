@@ -1,0 +1,13 @@
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+const { errorHandler, notFound } = require('./middleware/errors');
+const app = express();
+app.use(cors({ origin: process.env.CORS_ORIGIN?.split(',') || '*' }));
+app.use(express.json({ limit: '1mb' }));
+app.get('/', (_req,res) => res.json({ servicio: 'autenticacion', estado: 'activo' }));
+app.use('/api/auth', require('./routes/authRoutes'));
+app.use(notFound);
+app.use(errorHandler);
+const port = process.env.PORT || 3001;
+app.listen(port, () => console.log(`Autenticación activa en ${port}`));
