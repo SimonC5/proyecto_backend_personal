@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.JWT_SECRET = 'local-test-secret-not-for-production';
+process.env.GOOGLE_CLIENT_ID = '';
+process.env.GOOGLE_CLIENT_SECRET = '';
+process.env.GOOGLE_CALLBACK_URL = '';
+
+const jwt = require('jsonwebtoken');
+const auth = require('../src/middleware/auth');
+const {errorHandler} = require('../src/middleware/errors');
+const {issueJwt,register,startOAuth,exchangeOAuthCode,validateOAuthCallback} = require('../src/services/authService');
+
+function authorize(token) {
+  let nextCalled = false;
+  let statusCode;
+  const response = {
+    status(code) { statusCode = code; return this; },
+    json() { return this; }
+  };
+  auth({headers:token ? {authorization:`Bearer ${token}`} : {}},response,()=>{nextCalled=true;});
+  return {nextCalled,statusCode};
+}
+
+test('emite un JWT que acepta el middleware de autenticación', () => {
+  const token = issueJwt({id:42,correo:'prueba@example.test'});
+  assert.equal(jwt.verify(token,process.env.JWT_SECRET).sub,'42');
+  assert.equal(authorize(token).nextCalled,true);
+});
+
+test('rechaza solicitudes sin token y tokens vencidos', () => {
+  const expired = jwt.sign({sub:'42'},process.env.JWT_SECRET,{expiresIn:-1});
+  assert.equal(authorize().statusCode,401);
+  assert.equal(authorize(expired).statusCode,401);
+});
+
+test('rechaza datos de registro inválidos antes de conectarse a la base de datos', async () => {
+  await assert.rejects(register({correo:'no-es-correo',nombre:'Prueba',password:'Password123'}),{status:400});
+  await assert.rejects(register({correo:'prueba@example.test',nombre:'Prueba',password:'debil'}),{status:400});
+});
+
+test('devuelve errores claros si OAuth no está configurado o el código está vacío', async () => {
+  await assert.rejects(startOAuth('google'),{status:503});
+  await assert.rejects(exchangeOAuthCode(''),{status:400});
+  assert.throws(()=>validateOAuthCallback({error:'access_denied'}),{status:400,publicMessage:'Autenticación OAuth cancelada por el usuario'});
+  assert.throws(()=>validateOAuthCallback({error:'server_error'}),{status:400,publicMessage:'El proveedor rechazó la autenticación'});
+});
+
+test('convierte duplicados y relaciones inválidas de PostgreSQL en 409', () => {
+  for (const code of ['23505','23503']) {
+    let statusCode;
+    const response = {status(code){statusCode=code;return this;},json(){return this;}};
+    const originalError = console.error;
+    console.error = () => {};
+    try { errorHandler({code},{},response,()=>{}); }
+    finally { console.error = originalError; }
+    assert.equal(statusCode,409);
+  }
+});
