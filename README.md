@@ -8,6 +8,8 @@ Solución Node.js/Express organizada en tres microservicios independientes:
 
 > **Estado de entrega:** este repositorio contiene el código base, SQL, documentación y colección Postman. No se puede afirmar que esté desplegado ni que Google, Facebook, EmailJS o Supabase estén configurados sin las credenciales y cuentas del aprendiz. Esos pasos se explican abajo. Antes de entregar, ejecutar pruebas y completar las evidencias reales.
 
+Consulta [docs/cobertura-rubrica.md](docs/cobertura-rubrica.md) para ver el estado de cada criterio y distinguir las pruebas locales de las validaciones externas pendientes.
+
 ## Arquitectura
 
 ```mermaid
