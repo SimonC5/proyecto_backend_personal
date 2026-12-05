@@ -36,6 +36,15 @@ ON CONFLICT(nombre) DO NOTHING;
 
 -- Datos ficticios de ejemplo
 INSERT INTO personal_management.usuario(nombre, apellido, fecha_nacimiento, ciudad)
-VALUES ('Laura','Gómez','1998-04-12','Medellín'),
-       ('Carlos','Pérez','1995-09-21','Envigado')
-ON CONFLICT DO NOTHING;
+SELECT sample.nombre,sample.apellido,sample.fecha_nacimiento,sample.ciudad
+FROM (VALUES
+  ('Laura','Gómez','1998-04-12'::date,'Medellín'),
+  ('Carlos','Pérez','1995-09-21'::date,'Envigado')
+) AS sample(nombre,apellido,fecha_nacimiento,ciudad)
+WHERE NOT EXISTS (
+  SELECT 1 FROM personal_management.usuario existing
+  WHERE existing.nombre=sample.nombre
+    AND existing.apellido=sample.apellido
+    AND existing.fecha_nacimiento=sample.fecha_nacimiento
+    AND existing.ciudad=sample.ciudad
+);
