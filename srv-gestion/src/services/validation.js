@@ -7,4 +7,8 @@ function date(v){if(typeof v!=='string'||! /^\d{4}-\d{2}-\d{2}$/.test(v))invalid
 function phone(v){if(typeof v!=='string'||! /^\+?\d{7,15}$/.test(v))invalid('numero','Teléfono debe tener entre 7 y 15 dígitos');return v;}
 function boolean(v,name='activo',defaultValue=true){if(v===undefined)return defaultValue;if(typeof v!=='boolean')invalid(name,`${name} debe ser booleano`);return v;}
 function url(v){if(typeof v!=='string')invalid('url_perfil','La dirección debe ser una URL HTTP o HTTPS de máximo 500 caracteres');const value=v.trim();try{const u=new URL(value);if(!['http:','https:'].includes(u.protocol)||!u.hostname||Array.from(value).length>500)throw new Error();return value;}catch(_){invalid('url_perfil','La dirección debe ser una URL HTTP o HTTPS de máximo 500 caracteres');}}
-module.exports={object,id,text,date,phone,boolean,url,tipos};
+function tipo(v){if(!tipos.includes(v))invalid('tipo',`Tipo de teléfono inválido. Use: ${tipos.join(', ')}`);return v;}
+function idField(v,name){try{return id(v);}catch(_){invalid(name,`${name} debe ser un entero positivo`);}}
+// Rechaza campos calculados o de control (id, edad, estado...) y campos desconocidos.
+function onlyFields(d,allowed){const extra=Object.keys(d).filter(k=>!allowed.includes(k));if(extra.length)throw Object.assign(new Error('Campos no permitidos'),{status:400,publicMessage:`Campos no permitidos: ${extra.join(', ')}`,detalles:extra});return d;}
+module.exports={object,id,idField,text,date,phone,boolean,url,tipo,onlyFields,tipos};

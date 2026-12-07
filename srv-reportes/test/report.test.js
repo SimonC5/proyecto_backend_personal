@@ -6,6 +6,10 @@ const {once} = require('node:events');
 process.env.GESTION_TIMEOUT_MS = '10000';
 const {generarReporte} = require('../src/services/reportService');
 const reportController = require('../src/controllers/reportController');
+const {errorHandler} = require('../src/middleware/errors');
+const {validarDatos} = require('../src/clients/gestionClient');
+// Ejecuta el controlador y, si falla, el manejador central de errores (como lo hace Express).
+async function runController(req,res){await reportController.people(req,res,error=>errorHandler(error,req,res,()=>{}));}
 
 test('genera un PDF y reenvía el JWT al servicio de gestión', async t => {
   let receivedPath;
@@ -47,7 +51,7 @@ test('responde 502 con un error claro cuando gestión no está disponible', asyn
   const originalError = console.error;
   console.error = () => {};
   try {
-    await reportController.people({headers:{authorization:'Bearer test'},user:{correo:'prueba@example.test'}},response);
+    await runController({headers:{authorization:'Bearer test'},user:{correo:'prueba@example.test'}},response);
   } finally {
     console.error = originalError;
   }
@@ -74,7 +78,7 @@ test('responde 504 cuando gestión excede el timeout', async t => {
   const originalError = console.error;
   console.error = () => {};
   try {
-    await reportController.people({headers:{authorization:'Bearer token'},user:{correo:'prueba@example.test'}},response);
+    await runController({headers:{authorization:'Bearer token'},user:{correo:'prueba@example.test'}},response);
   } finally {
     console.error = originalError;
     process.env.GESTION_TIMEOUT_MS = originalTimeout;
@@ -104,4 +108,9 @@ test('crea páginas adicionales cuando el reporte supera una hoja', async t => {
 
   const pageCount = (Buffer.concat(chunks).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
   assert.ok(pageCount > 1,`Se esperaban varias páginas y se encontraron ${pageCount}`);
+});
+test('rechaza con 502 los datos incompletos de gestión', () => {
+  assert.deepEqual(validarDatos([]),[]);
+  assert.throws(()=>validarDatos({}),{status:502});
+  assert.throws(()=>validarDatos([{nombre:'Ana'}]),{status:502,publicMessage:'Gestión devolvió datos incompletos (registro 1)'});
 });

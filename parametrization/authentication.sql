@@ -31,8 +31,12 @@ CREATE TABLE IF NOT EXISTS authentication.oauth_identities (
 CREATE TABLE IF NOT EXISTS authentication.oauth_states (
   state VARCHAR(128) PRIMARY KEY,
   provider VARCHAR(20) NOT NULL,
+  redirect_uri VARCHAR(500),
   expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Migración para bases creadas con una versión anterior del script.
+ALTER TABLE authentication.oauth_states ADD COLUMN IF NOT EXISTS redirect_uri VARCHAR(500);
 
 CREATE TABLE IF NOT EXISTS authentication.oauth_codes (
   code_hash TEXT PRIMARY KEY,

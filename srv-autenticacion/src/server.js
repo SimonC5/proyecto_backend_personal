@@ -10,4 +10,4 @@ app.use('/api/auth', require('./routes/authRoutes'));
 app.use(notFound);
 app.use(errorHandler);
 const port = process.env.PORT || 3001;
-app.listen(port, () => console.log(`Autenticación activa en ${port}`));
+require('./migrations').runMigrations().finally(() => app.listen(port, () => console.log(`Autenticación activa en ${port}`)));

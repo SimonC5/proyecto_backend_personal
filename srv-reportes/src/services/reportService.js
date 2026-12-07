@@ -1,14 +1,7 @@
-const axios=require('axios').create(),PDFDocument=require('pdfkit');
-axios.interceptors.request.use(config=>{config.timeout=Number(process.env.GESTION_TIMEOUT_MS||10000);return config;});
-async function obtenerPersonas(token){
-  const base=(process.env.GESTION_URL||'').replace(/\/$/,'');
-  if(!base)throw Object.assign(new Error(),{status:503,publicMessage:'GESTION_URL no está configurada'});
-  const timeout=Number(process.env.GESTION_TIMEOUT_MS||10000);
-  if(!Number.isSafeInteger(timeout)||timeout<=0)throw Object.assign(new Error('GESTION_TIMEOUT_MS debe ser un entero positivo'),{status:503,publicMessage:'GESTION_TIMEOUT_MS debe ser un entero positivo'});
-  const response=await axios.get(`${base}/api/usuarios/reporte`,{headers:{Authorization:`Bearer ${token}`},timeout:30000});
-  return response.data;
-}
-// Facade: coordina consulta remota, composición y salida PDF.
+const PDFDocument=require('pdfkit');
+const {obtenerPersonas}=require('../clients/gestionClient');
+// Patrón Facade: generarReporte() es la única entrada; oculta la consulta HTTPS a Gestión,
+// la validación de los datos y la composición/paginación del PDF con PDFKit.
 async function generarReporte(token,correo,res){
   const personas=await obtenerPersonas(token);
   const doc=new PDFDocument({size:'A4',margin:48,bufferPages:true});
@@ -23,7 +16,7 @@ async function generarReporte(token,correo,res){
   if(!personas.length)doc.fontSize(12).text('No hay personas registradas.');
   for(const p of personas){
     const nombre=`${p.nombre} ${p.apellido}`;
-    const detalles=[`Nacimiento: ${p.fecha_nacimiento} | Edad: ${p.edad} | Ciudad: ${p.ciudad}`,'Teléfonos:'];
+    const detalles=[`Nacimiento: ${String(p.fecha_nacimiento).slice(0,10)} | Edad: ${p.edad} | Ciudad: ${p.ciudad}`,'Teléfonos:'];
     if(!p.telefonos?.length)detalles.push('  Sin registros');
     else p.telefonos.forEach(t=>detalles.push(`  ${t.numero} — ${t.tipo} — ${t.activo?'Activo':'Inactivo'}`));
     detalles.push('Perfiles sociales:');

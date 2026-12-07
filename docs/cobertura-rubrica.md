@@ -6,33 +6,34 @@ Estado actualizado con las pruebas locales ejecutadas, las URLs públicas verifi
 |---|---|---|
 | A1. Tres servicios y capas | Implementado | Servicios independientes con rutas, controladores, servicios, middleware y persistencia según corresponda. |
 | A2. Separación de datos | Implementado y probado localmente | Autenticación usa `authentication`; Gestión usa `personal_management`; Reportes consulta Gestión. Supabase respondió y el smoke test CRUD local pasó. |
-| A3. Rama por microservicio | Implementado | Existen las ramas `main`, `srv-autenticacion`, `srv-gestion` y `srv-reportes`; cada servicio tiene su rama. |
+| A3. Rama por microservicio | Implementado; sincronizar ramas | Existen `main`, `srv-autenticacion`, `srv-gestion` y `srv-reportes`. Cada rama de servicio contiene solo su microservicio en la raíz y es la que despliega Render. Después de cada cambio en `main` se debe actualizar la rama del servicio (PR de sincronización). |
 | A4. Despliegue funcional | Verificado en Render | Los tres `GET /` públicos respondieron `estado: activo`. Capturas en `docs/evidencias/`. |
 | A5. Comunicación entre servicios | Verificada en producción; timeout implementado | El aprendiz descargó el PDF desde Reportes en Render con sesión autenticada. Las llamadas a Gestión tienen timeout de 10 segundos y error `504` probado. |
 | B1. Registro y verificación | Implementado; EmailJS probado por el aprendiz | Código almacenado como hash, vigencia de 15 minutos, límite de intentos, uso único y reenvío. El aprendiz confirmó que recibió el correo; no se adjunta captura por privacidad. |
 | B2. Login y JWT | Verificado en producción | El login autenticado permitió descargar el PDF protegido. Implementa bcrypt y JWT con expiración. |
-| B3. OAuth Google | Implementado y probado por el aprendiz | El aprendiz confirmó que el flujo funcionó y configuró el callback público. No se adjunta captura del flujo; volver a probarlo en Render si la prueba confirmada fue solo local. |
-| B4. OAuth Facebook | Implementado y probado por el aprendiz | El aprendiz confirmó que el flujo funcionó y configuró el callback público. No se adjunta captura del flujo; volver a probarlo en Render si la prueba confirmada fue solo local. |
+| B3. OAuth Google | Implementado (Strategy) | `state` de un solo uso (10 min) con dirección de retorno validada; crea o vincula la cuenta por correo; vuelve con código de un solo uso (5 min) y nunca con el JWT; la cancelación vuelve a la app con `?error=`. Probar en Render con credenciales reales. |
+| B4. OAuth Facebook | Implementado (Strategy) | Igual que B3; si Facebook no entrega correo no se crea la cuenta y se vuelve con un mensaje claro. Probar en Render con una cuenta de prueba de Meta. |
 | C1. Personas | CRUD implementado y probado localmente | Borrado lógico, edad calculada y detalle con teléfonos/perfiles; smoke test CRUD local contra Supabase aprobado. |
 | C2. Teléfonos | CRUD implementado y probado localmente | Consulta por persona, tipos controlados y booleano validado; smoke test CRUD local aprobado. |
 | C3. Redes y perfiles | CRUD implementado y probado localmente | Relaciones y conflictos de duplicados/FK con respuesta `409`; smoke test CRUD local aprobado. |
 | C4. Protección JWT | Verificada en producción | Gestión y Reportes devolvieron `401` sin token; el PDF protegido se descargó con sesión autenticada. |
 | D1. Obtención de datos | Verificada en producción | La descarga exitosa del reporte confirma la obtención de datos a través de Gestión. |
 | D2. PDF | Implementado y revisado | El generador incluye los campos requeridos. El PDF de producción se descargó y sus marcadores/paginación se verificaron; además, una salida sintética multipágina con tildes y eñes se renderizó y revisó sin texto fuera de página. No se conserva el PDF de producción por datos personales. |
-| D3. Descarga y errores | Implementado; descarga protegida probada | PDF protegido y manejo de errores de dependencia; el PDF de producción se descargó correctamente. |
+| D3. Descarga y errores | Implementado | `Content-Type: application/pdf` y `Content-Disposition: attachment`; exige JWT; 502 si Gestión devuelve datos incompletos o no responde, 504 por timeout, 401 si Gestión rechaza el token; manejador central de errores. |
 | D4. Paquete PDF | Implementado | PDFKit declarado en dependencias y lockfile de Reportes. |
-| E1-E3. Patrones | Cumple el mínimo de tres | Strategy, Repository, Facade y Singleton están descritos en la tabla del README y se usan en flujos reales. |
+| E1-E3. Patrones | Tres patrones distintos en el flujo real | Strategy (autenticación: correo, Google y Facebook), Repository (gestión: todo el SQL en `src/repositories/`) y Facade (reportes: `generarReporte()`). Justificación en el README. Singleton se menciona solo como apoyo. |
 | F1. Validaciones | Implementadas según 8.3 | Email normalizado a minúsculas, contraseña segura, textos y longitudes, fechas reales/no futuras, teléfono y tipo, URL HTTP(S) de hasta 500 caracteres, IDs enteros positivos y cuerpo/campos validados con error `400` y detalle del campo. Los campos calculados/de control no se aceptan para escritura. |
 | F2. Encapsulamiento | Implementado | SQL parametrizado, campos privados en el modelo Persona y respuestas de perfil sin datos sensibles. |
-| F3. Errores | Implementado y probado | Manejadores JSON; duplicados/relaciones `409`, validación `400` y errores de dependencia de Reportes `502/504`. |
-| G1. Integración React Native/Postman | Colección preparada; ejecución manual pendiente | La colección cubre autenticación, CRUD, datos para reportes y PDF, con URLs de Render predeterminadas. Login guarda JWT; la ejecución completa en Postman no se ha verificado. |
+| F3. Errores | Implementado y probado | Manejador central en los tres servicios; JSON inválido 400, validación 400, inexistente 404, duplicados/relaciones 409, dependencias 502/504; los errores 500 no exponen detalles internos. |
+| G1. Integración React Native/Postman | App y colección listas | `app-mobile/` (Expo) consume los tres servicios; su prueba e2e (31 comprobaciones) pasa contra los servicios locales. Retorno OAuth configurable con `redirect_uri`. Falta ejecutar la colección Postman contra Render. |
 | G2. Entregables e historial | Parcial | README, SQL, `.env.example`, lockfiles, ramas remotas, PDF de ejemplo y capturas de salud de Render presentes. Falta agregar capturas redactadas de pruebas de correo, OAuth y CRUD si el evaluador las exige. |
 
 ## Pruebas locales ejecutadas
 
-- Autenticación: seis pruebas, todas aprobadas.
-- Gestión: cuatro pruebas, todas aprobadas.
-- Reportes: seis pruebas, todas aprobadas, incluida respuesta `504` cuando Gestión supera el timeout.
+- Autenticación: ocho pruebas, todas aprobadas (incluye fábrica de estrategias y lista de retorno OAuth).
+- Gestión: cinco pruebas, todas aprobadas.
+- Reportes: siete pruebas, todas aprobadas, incluidas respuestas `502` por datos incompletos y `504` por timeout.
+- App móvil: `npm run test:e2e` con los tres servicios y PostgreSQL local: 31 comprobaciones aprobadas.
 - Smoke test CRUD de personas, teléfonos, redes y perfiles contra Supabase: aprobado.
 - Auditoría de dependencias de producción: cero vulnerabilidades en los tres servicios.
 
