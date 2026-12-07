@@ -98,7 +98,9 @@ Revise cada `.env.example`. Variables importantes:
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`.
 - `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_CALLBACK_URL`.
 - `APP_REDIRECT_URL`: URL de retorno predeterminada con el código de un solo uso.
-- `APP_REDIRECT_ALLOWLIST`: prefijos adicionales permitidos como `redirect_uri` (app móvil), separados por comas.
+- `APP_REDIRECT_ALLOWLIST`: direcciones adicionales permitidas como `redirect_uri`, separadas por comas. Si no se define se permiten `appmobile://`, `exp://`, `http://localhost:8081` y `http://localhost:19006`; agregue la URL de la app web si la publica en Vercel.
+
+Al arrancar, autenticación aplica migraciones idempotentes de su esquema (`src/migrations.js`), por lo que no hace falta ejecutar SQL a mano después de actualizar.
 - `GESTION_URL`: dirección HTTPS pública de gestión en producción.
 - `GESTION_TIMEOUT_MS`: tiempo máximo de espera de Reportes para Gestión (10 000 ms por defecto).
 
