@@ -2,7 +2,7 @@ import * as Linking from 'expo-linking';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { Banner, Button, Field, Screen, s } from '../../components/ui';
 import { authApi } from '../../lib/api';
 import { AUTH_URL } from '../../lib/config';
@@ -49,6 +49,11 @@ export default function Login() {
       const retorno = Linking.createURL('oauth-callback');
       // Se envía la dirección de retorno: el backend la valida contra APP_REDIRECT_ALLOWLIST y la guarda con el state.
       const inicio = `${AUTH_URL}/api/auth/${proveedor}?redirect_uri=${encodeURIComponent(retorno)}`;
+      if (Platform.OS === 'web') {
+        // En el navegador se navega en la misma pestaña: al volver, /oauth-callback canjea el código e inicia sesión.
+        window.location.assign(inicio);
+        return;
+      }
       const res = await WebBrowser.openAuthSessionAsync(inicio, retorno);
       if (res.type !== 'success') {
         if (res.type === 'cancel' || res.type === 'dismiss') setError('Ingreso cancelado.');
