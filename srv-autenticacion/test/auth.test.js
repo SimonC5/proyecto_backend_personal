@@ -68,3 +68,22 @@ test('convierte duplicados y relaciones inválidas de PostgreSQL en 409', () => 
     assert.equal(statusCode,409);
   }
 });
+test('la fábrica de estrategias entrega una estrategia por método de ingreso', () => {
+  const {LoginStrategyFactory,EmailLoginStrategy,GoogleLoginStrategy,FacebookLoginStrategy} = require('../src/strategies/loginStrategies');
+  assert.ok(LoginStrategyFactory.create('email') instanceof EmailLoginStrategy);
+  assert.ok(LoginStrategyFactory.create('google') instanceof GoogleLoginStrategy);
+  assert.ok(LoginStrategyFactory.create('facebook') instanceof FacebookLoginStrategy);
+  assert.throws(()=>LoginStrategyFactory.create('twitter'),{status:400});
+  assert.throws(()=>LoginStrategyFactory.create('facebook').config,{status:503});
+});
+
+test('solo permite volver a direcciones autorizadas después de OAuth', () => {
+  const {resolveRedirect} = require('../src/services/authService');
+  process.env.APP_REDIRECT_URL = 'https://auth.example.test/api/auth/oauth/resultado';
+  process.env.APP_REDIRECT_ALLOWLIST = 'appmobile://,exp://';
+  assert.equal(resolveRedirect(undefined),process.env.APP_REDIRECT_URL);
+  assert.equal(resolveRedirect('appmobile://oauth-callback'),'appmobile://oauth-callback');
+  assert.equal(resolveRedirect('exp://192.168.1.5:8081/--/oauth-callback'),'exp://192.168.1.5:8081/--/oauth-callback');
+  assert.throws(()=>resolveRedirect('https://atacante.example/robar'),{status:400,detalles:['redirect_uri']});
+  assert.throws(()=>resolveRedirect('no es url'),{status:400});
+});
