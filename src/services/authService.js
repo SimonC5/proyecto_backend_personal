@@ -39,6 +39,18 @@ function allowedRedirects() {
   return [process.env.APP_REDIRECT_URL, ...(process.env.APP_REDIRECT_ALLOWLIST || '').split(',')]
     .map(v => (v || '').trim()).filter(Boolean);
 }
+// http(s): mismo origen exacto (evita http://localhost:8081.atacante.com) y ruta con el mismo prefijo.
+// Esquemas propios de la app (appmobile://, exp://): prefijo de texto.
+function redirectMatches(target,prefix) {
+  if (target === prefix) return true;
+  if (/^https?:\/\//i.test(prefix)) {
+    try {
+      const t = new URL(target), p = new URL(prefix);
+      return t.origin === p.origin && t.pathname.startsWith(p.pathname);
+    } catch (_) { return false; }
+  }
+  return target.startsWith(prefix);
+}
 function resolveRedirect(requested) {
   const fallback = process.env.APP_REDIRECT_URL;
   const target = requested === undefined || requested === '' ? fallback : requested;
@@ -47,7 +59,7 @@ function resolveRedirect(requested) {
     if (target === fallback) throw serviceError(503,'APP_REDIRECT_URL no está configurada correctamente');
     throw serviceError(400,'redirect_uri inválida',['redirect_uri']);
   }
-  if (!allowedRedirects().some(prefix => target === prefix || target.startsWith(prefix)))
+  if (!allowedRedirects().some(prefix => redirectMatches(target,prefix)))
     throw serviceError(400,'redirect_uri no está permitida. Agrégala a APP_REDIRECT_ALLOWLIST',['redirect_uri']);
   return target;
 }
