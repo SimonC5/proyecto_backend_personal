@@ -35,8 +35,10 @@ async function sendCode(correo,codigo) {
 // Direcciones a las que se permite volver después de OAuth (la app móvil o la página de resultado).
 // APP_REDIRECT_URL es la predeterminada; APP_REDIRECT_ALLOWLIST agrega prefijos separados por comas
 // (por ejemplo appmobile:// para la app instalada o exp:// para probar con Expo Go).
+// Si APP_REDIRECT_ALLOWLIST no está definida se permiten la app instalada, Expo Go y la app web local.
+const DEFAULT_ALLOWLIST = 'appmobile://,exp://,http://localhost:8081,http://localhost:19006';
 function allowedRedirects() {
-  return [process.env.APP_REDIRECT_URL, ...(process.env.APP_REDIRECT_ALLOWLIST || '').split(',')]
+  return [process.env.APP_REDIRECT_URL, ...(process.env.APP_REDIRECT_ALLOWLIST ?? DEFAULT_ALLOWLIST).split(',')]
     .map(v => (v || '').trim()).filter(Boolean);
 }
 // http(s): mismo origen exacto (evita http://localhost:8081.atacante.com) y ruta con el mismo prefijo.
