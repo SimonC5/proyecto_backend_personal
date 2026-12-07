@@ -30,3 +30,12 @@ test('valida teléfonos y URLs de perfiles sociales', () => {
   assert.throws(()=>validation.url(`https://example.test/${'a'.repeat(500)}`),{status:400,detalles:['url_perfil']});
   assert.throws(()=>validation.url(123),{status:400,detalles:['url_perfil']});
 });
+test('controla tipos de teléfono y rechaza campos calculados o desconocidos', () => {
+  assert.equal(validation.tipo('Celular'),'Celular');
+  assert.throws(()=>validation.tipo('Satelital'),{status:400,detalles:['tipo']});
+  assert.throws(()=>validation.onlyFields({nombre:'a',edad:30},['nombre']),{status:400,detalles:['edad']});
+  assert.throws(()=>validation.idField('x','usuario_id'),{status:400,detalles:['usuario_id']});
+  const {Person}=require('../src/models/personModel');
+  assert.throws(()=>new Person({nombre:'Ana',apellido:'P',fecha_nacimiento:'2000-01-01',ciudad:'X',estado:0}),{status:400,detalles:['estado']});
+  assert.equal(new Person({nombre:'Ana',apellido:'P',fecha_nacimiento:'2000-01-01',ciudad:'X'}).values().length,4);
+});

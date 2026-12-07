@@ -1,23 +1,27 @@
-const {q}=require('../models/repository'),{personModel}=require('../models/personModel'),v=require('../services/validation');
-const run=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
-const rows=(r)=>r.rows;
-exports.listPeople=run(async(_q,res)=>res.json(rows(await personModel.list())));
-exports.getPerson=run(async(req,res)=>{const r=await personModel.detail(v.id(req.params.id));if(!r.rows[0])return res.status(404).json({error:'Persona no encontrada',detalles:[]});res.json(r.rows[0]);});
-exports.createPerson=run(async(req,res)=>res.status(201).json(rows(await personModel.create(req.body))[0]));
-exports.updatePerson=run(async(req,res)=>{const r=await personModel.update(v.id(req.params.id),req.body);if(!r.rowCount)return res.status(404).json({error:'Persona no encontrada',detalles:[]});res.json(r.rows[0]);});
-exports.deletePerson=run(async(req,res)=>{const r=await personModel.remove(v.id(req.params.id));if(!r.rowCount)return res.status(404).json({error:'Persona no encontrada',detalles:[]});res.json({mensaje:'Persona desactivada'});});
-exports.listPhones=run(async(_q,res)=>res.json(rows(await q('SELECT * FROM personal_management.telefono ORDER BY id'))));
-exports.phonesByPerson=run(async(req,res)=>res.json(rows(await q('SELECT * FROM personal_management.telefono WHERE usuario_id=$1',[v.id(req.params.usuarioId)]))));
-exports.createPhone=run(async(req,res)=>{const d=v.object(req.body);const uid=v.id(d.usuario_id),numero=v.phone(d.numero),activo=v.boolean(d.activo);if(!v.tipos.includes(d.tipo))throw Object.assign(new Error(),{status:400,publicMessage:'Tipo de teléfono inválido',detalles:['tipo']});const r=await q('INSERT INTO personal_management.telefono(usuario_id,numero,tipo,activo) VALUES($1,$2,$3,$4) RETURNING *',[uid,numero,d.tipo,activo]);res.status(201).json(r.rows[0]);});
-exports.updatePhone=run(async(req,res)=>{const d=v.object(req.body);const numero=v.phone(d.numero),activo=v.boolean(d.activo);if(!v.tipos.includes(d.tipo))throw Object.assign(new Error(),{status:400,publicMessage:'Tipo inválido',detalles:['tipo']});const r=await q('UPDATE personal_management.telefono SET numero=$1,tipo=$2,activo=$3 WHERE id=$4 RETURNING *',[numero,d.tipo,activo,v.id(req.params.id)]);if(!r.rowCount)return res.status(404).json({error:'Teléfono no encontrado',detalles:[]});res.json(r.rows[0]);});
-exports.deletePhone=run(async(req,res)=>{const r=await q('DELETE FROM personal_management.telefono WHERE id=$1 RETURNING id',[v.id(req.params.id)]);if(!r.rowCount)return res.status(404).json({error:'Teléfono no encontrado',detalles:[]});res.json({mensaje:'Teléfono eliminado'});});
-exports.listNetworks=run(async(_q,res)=>res.json(rows(await q('SELECT * FROM personal_management.red_social ORDER BY id'))));
-exports.createNetwork=run(async(req,res)=>{const d=v.object(req.body);const nombre=v.text(d.nombre,'nombre',50);res.status(201).json(rows(await q('INSERT INTO personal_management.red_social(nombre) VALUES($1) RETURNING *',[nombre]))[0]);});
-exports.updateNetwork=run(async(req,res)=>{const d=v.object(req.body);const r=await q('UPDATE personal_management.red_social SET nombre=$1 WHERE id=$2 RETURNING *',[v.text(d.nombre,'nombre',50),v.id(req.params.id)]);if(!r.rowCount)return res.status(404).json({error:'Red no encontrada',detalles:[]});res.json(r.rows[0]);});
-exports.deleteNetwork=run(async(req,res)=>{const r=await q('DELETE FROM personal_management.red_social WHERE id=$1 RETURNING id',[v.id(req.params.id)]);if(!r.rowCount)return res.status(404).json({error:'Red no encontrada',detalles:[]});res.json({mensaje:'Red eliminada'});});
-exports.listProfiles=run(async(_q,res)=>res.json(rows(await q('SELECT p.*,r.nombre red_social FROM personal_management.perfil_social p JOIN personal_management.red_social r ON r.id=p.red_social_id'))));
-exports.profilesByPerson=run(async(req,res)=>res.json(rows(await q('SELECT p.*,r.nombre red_social FROM personal_management.perfil_social p JOIN personal_management.red_social r ON r.id=p.red_social_id WHERE p.usuario_id=$1',[v.id(req.params.usuarioId)]))));
-exports.createProfile=run(async(req,res)=>{const d=v.object(req.body);const r=await q('INSERT INTO personal_management.perfil_social(red_social_id,usuario_id,url_perfil) VALUES($1,$2,$3) RETURNING *',[v.id(d.red_social_id),v.id(d.usuario_id),v.url(d.url_perfil)]);res.status(201).json(r.rows[0]);});
-exports.updateProfile=run(async(req,res)=>{const d=v.object(req.body);const r=await q('UPDATE personal_management.perfil_social SET url_perfil=$1 WHERE red_social_id=$2 AND usuario_id=$3 RETURNING *',[v.url(d.url_perfil),v.id(req.params.redSocialId),v.id(req.params.usuarioId)]);if(!r.rowCount)return res.status(404).json({error:'Perfil no encontrado',detalles:[]});res.json(r.rows[0]);});
-exports.deleteProfile=run(async(req,res)=>{const r=await q('DELETE FROM personal_management.perfil_social WHERE red_social_id=$1 AND usuario_id=$2 RETURNING red_social_id',[v.id(req.params.redSocialId),v.id(req.params.usuarioId)]);if(!r.rowCount)return res.status(404).json({error:'Perfil no encontrado',detalles:[]});res.json({mensaje:'Perfil eliminado'});});
-exports.reportData=run(async(_q,res)=>{const r=await personModel.list();const people=[];for(const p of r.rows){const d=await personModel.detail(p.id);if(d.rows[0])people.push(d.rows[0]);}res.json(people);});
+// Controladores: solo traducen HTTP <-> servicio. Los errores van al manejador central (next).
+const service=require('../services/personalService');
+const run=(fn,status=200)=>async(req,res,next)=>{try{res.status(status).json(await fn(req));}catch(e){next(e);}};
+
+exports.listPeople=run(()=>service.listPeople());
+exports.getPerson=run(req=>service.getPerson(req.params.id));
+exports.createPerson=run(req=>service.createPerson(req.body),201);
+exports.updatePerson=run(req=>service.updatePerson(req.params.id,req.body));
+exports.deletePerson=run(async req=>{await service.deletePerson(req.params.id);return {mensaje:'Persona desactivada'};});
+exports.reportData=run(()=>service.reportData());
+
+exports.listPhones=run(()=>service.listPhones());
+exports.phonesByPerson=run(req=>service.phonesByPerson(req.params.usuarioId));
+exports.createPhone=run(req=>service.createPhone(req.body),201);
+exports.updatePhone=run(req=>service.updatePhone(req.params.id,req.body));
+exports.deletePhone=run(async req=>{await service.deletePhone(req.params.id);return {mensaje:'Teléfono eliminado'};});
+
+exports.listNetworks=run(()=>service.listNetworks());
+exports.createNetwork=run(req=>service.createNetwork(req.body),201);
+exports.updateNetwork=run(req=>service.updateNetwork(req.params.id,req.body));
+exports.deleteNetwork=run(async req=>{await service.deleteNetwork(req.params.id);return {mensaje:'Red eliminada'};});
+
+exports.listProfiles=run(()=>service.listProfiles());
+exports.profilesByPerson=run(req=>service.profilesByPerson(req.params.usuarioId));
+exports.createProfile=run(req=>service.createProfile(req.body),201);
+exports.updateProfile=run(req=>service.updateProfile(req.params.redSocialId,req.params.usuarioId,req.body));
+exports.deleteProfile=run(async req=>{await service.deleteProfile(req.params.redSocialId,req.params.usuarioId);return {mensaje:'Perfil eliminado'};});
