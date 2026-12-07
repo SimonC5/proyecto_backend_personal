@@ -55,7 +55,9 @@ la guarda con el `state` y, al terminar, vuelve a la app con `?codigo=...` (que 
 Para que funcione, en el servicio de autenticación (Render → Environment):
 
 1. Configura las credenciales y callbacks de Google/Facebook (ver README del backend).
-2. Agrega `APP_REDIRECT_ALLOWLIST=appmobile://,exp://`.
+2. Agrega `APP_REDIRECT_ALLOWLIST=appmobile://,exp://,http://localhost:8081,https://SU-APP.vercel.app`.
+   - `http://localhost:8081` y la URL de Vercel sirven para la versión web: el navegador vuelve a `/oauth-callback`,
+     que canjea el código e inicia sesión automáticamente.
    - `appmobile://` sirve para la app instalada (*development build* o APK).
    - `exp://` sirve para probar con **Expo Go** (el enlace es `exp://IP:8081/--/oauth-callback`). Quítalo al entregar si no lo necesitas.
 
