@@ -9,7 +9,7 @@ process.env.GOOGLE_CALLBACK_URL = '';
 const jwt = require('jsonwebtoken');
 const auth = require('../src/middleware/auth');
 const {errorHandler} = require('../src/middleware/errors');
-const {issueJwt,register,startOAuth,exchangeOAuthCode,validateOAuthCallback} = require('../src/services/authService');
+const {issueJwt,register,verify,resend,login,startOAuth,exchangeOAuthCode,validateOAuthCallback} = require('../src/services/authService');
 
 function authorize(token) {
   let nextCalled = false;
@@ -37,6 +37,17 @@ test('rechaza solicitudes sin token y tokens vencidos', () => {
 test('rechaza datos de registro inválidos antes de conectarse a la base de datos', async () => {
   await assert.rejects(register({correo:'no-es-correo',nombre:'Prueba',password:'Password123'}),{status:400});
   await assert.rejects(register({correo:'prueba@example.test',nombre:'Prueba',password:'debil'}),{status:400});
+  await assert.rejects(register({correo:' prueba@example.test ',nombre:123,password:'Password123'}),{status:400,detalles:['nombre']});
+  await assert.rejects(register({correo:' prueba@example.test ',nombre:'a'.repeat(121),password:'Password123'}),{status:400,detalles:['nombre']});
+  await assert.rejects(register(null),{status:400,detalles:['body']});
+});
+
+test('valida correo, contraseña y código antes de consultar la base de datos', async () => {
+  await assert.rejects(login({correo:'invalido',password:'Password123'}),{status:400,detalles:['correo']});
+  await assert.rejects(login({correo:'prueba@example.test',password:''}),{status:400,detalles:['password']});
+  await assert.rejects(verify({correo:'prueba@example.test',codigo:123456}),{status:400,detalles:['codigo']});
+  await assert.rejects(verify(null),{status:400,detalles:['body']});
+  await assert.rejects(resend('correo-invalido'),{status:400,detalles:['correo']});
 });
 
 test('devuelve errores claros si OAuth no está configurado o el código está vacío', async () => {
@@ -56,4 +67,25 @@ test('convierte duplicados y relaciones inválidas de PostgreSQL en 409', () => 
     finally { console.error = originalError; }
     assert.equal(statusCode,409);
   }
+});
+test('la fábrica de estrategias entrega una estrategia por método de ingreso', () => {
+  const {LoginStrategyFactory,EmailLoginStrategy,GoogleLoginStrategy,FacebookLoginStrategy} = require('../src/strategies/loginStrategies');
+  assert.ok(LoginStrategyFactory.create('email') instanceof EmailLoginStrategy);
+  assert.ok(LoginStrategyFactory.create('google') instanceof GoogleLoginStrategy);
+  assert.ok(LoginStrategyFactory.create('facebook') instanceof FacebookLoginStrategy);
+  assert.throws(()=>LoginStrategyFactory.create('twitter'),{status:400});
+  assert.throws(()=>LoginStrategyFactory.create('facebook').config,{status:503});
+});
+
+test('solo permite volver a direcciones autorizadas después de OAuth', () => {
+  const {resolveRedirect} = require('../src/services/authService');
+  process.env.APP_REDIRECT_URL = 'https://auth.example.test/api/auth/oauth/resultado';
+  process.env.APP_REDIRECT_ALLOWLIST = 'appmobile://,exp://,http://localhost:8081';
+  assert.equal(resolveRedirect(undefined),process.env.APP_REDIRECT_URL);
+  assert.equal(resolveRedirect('appmobile://oauth-callback'),'appmobile://oauth-callback');
+  assert.equal(resolveRedirect('exp://192.168.1.5:8081/--/oauth-callback'),'exp://192.168.1.5:8081/--/oauth-callback');
+  assert.throws(()=>resolveRedirect('https://atacante.example/robar'),{status:400,detalles:['redirect_uri']});
+  assert.throws(()=>resolveRedirect('no es url'),{status:400});
+  assert.equal(resolveRedirect('http://localhost:8081/oauth-callback'),'http://localhost:8081/oauth-callback');
+  assert.throws(()=>resolveRedirect('http://localhost:8081.atacante.com/oauth-callback'),{status:400});
 });

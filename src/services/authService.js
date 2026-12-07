@@ -2,14 +2,28 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const emailjs = require('@emailjs/nodejs');
-const { OAuth2Client } = require('google-auth-library');
 const {getPool} = require('../db');
 const {LoginStrategyFactory} = require('../strategies/loginStrategies');
 const hash = value => crypto.createHash('sha256').update(value).digest('hex');
-const cleanEmail = value => String(value || '').trim().toLowerCase();
-const serviceError = (status, publicMessage) => Object.assign(new Error(publicMessage), {status, publicMessage});
-function validateEmail(correo) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo); }
-function validatePassword(p) { return typeof p === 'string' && p.length >= 8 && /[a-z]/.test(p) && /[A-Z]/.test(p) && /\d/.test(p); }
+const serviceError = (status, publicMessage, detalles=[]) => Object.assign(new Error(publicMessage), {status, publicMessage, detalles});
+function requireObject(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw serviceError(400,'El cuerpo de la solicitud debe ser un objeto',['body']);
+}
+function cleanEmail(value) {
+  if (typeof value !== 'string') throw serviceError(400,'Correo obligatorio y debe ser texto',['correo']);
+  const correo=value.trim().toLowerCase();
+  if (correo.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo))
+    throw serviceError(400,'Correo inválido',['correo']);
+  return correo;
+}
+function validatePassword(password) {
+  return typeof password === 'string' && password.length >= 8 && /[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password);
+}
+function validateVerificationCode(codigo) {
+  if(typeof codigo!=='string'||!/^\d{6}$/.test(codigo))
+    throw serviceError(400,'El código debe contener seis dígitos',['codigo']);
+}
 function issueJwt(account) {
   return jwt.sign({sub:String(account.id),correo:account.correo},process.env.JWT_SECRET,
     {algorithm:'HS256',expiresIn:process.env.JWT_EXPIRES_IN || '2h'});
@@ -18,67 +32,62 @@ async function sendCode(correo,codigo) {
   return emailjs.send(process.env.EMAILJS_SERVICE_ID,process.env.EMAILJS_TEMPLATE_ID,
     {to_email:correo,codigo}, {publicKey:process.env.EMAILJS_PUBLIC_KEY,privateKey:process.env.EMAILJS_PRIVATE_KEY});
 }
-function oauthConfig(provider) {
-  const config = provider === 'google'
-    ? {clientId:process.env.GOOGLE_CLIENT_ID,clientSecret:process.env.GOOGLE_CLIENT_SECRET,callbackUrl:process.env.GOOGLE_CALLBACK_URL}
-    : {clientId:process.env.FACEBOOK_APP_ID,clientSecret:process.env.FACEBOOK_APP_SECRET,callbackUrl:process.env.FACEBOOK_CALLBACK_URL};
-  if (!config.clientId || !config.clientSecret || !config.callbackUrl)
-    throw serviceError(503, `OAuth de ${provider} no está configurado`);
-  return config;
+// Direcciones a las que se permite volver después de OAuth (la app móvil o la página de resultado).
+// APP_REDIRECT_URL es la predeterminada; APP_REDIRECT_ALLOWLIST agrega prefijos separados por comas
+// (por ejemplo appmobile:// para la app instalada o exp:// para probar con Expo Go).
+// Si APP_REDIRECT_ALLOWLIST no está definida se permiten la app instalada, Expo Go y la app web local.
+const DEFAULT_ALLOWLIST = 'appmobile://,exp://,http://localhost:8081,http://localhost:19006';
+function allowedRedirects() {
+  return [process.env.APP_REDIRECT_URL, ...(process.env.APP_REDIRECT_ALLOWLIST ?? DEFAULT_ALLOWLIST).split(',')]
+    .map(v => (v || '').trim()).filter(Boolean);
 }
-async function startOAuth(provider) {
-  const config = oauthConfig(provider);
-  const state = crypto.randomBytes(32).toString('hex');
-  await getPool().query("INSERT INTO authentication.oauth_states(state,provider,expires_at) VALUES($1,$2,NOW()+INTERVAL '10 minutes')",[state,provider]);
-  if (provider === 'google') {
-    return new OAuth2Client(config.clientId,config.clientSecret,config.callbackUrl).generateAuthUrl({
-      access_type:'online',scope:['openid','email','profile'],state,prompt:'select_account'
-    });
+// http(s): mismo origen exacto (evita http://localhost:8081.atacante.com) y ruta con el mismo prefijo.
+// Esquemas propios de la app (appmobile://, exp://): prefijo de texto.
+function redirectMatches(target,prefix) {
+  if (target === prefix) return true;
+  if (/^https?:\/\//i.test(prefix)) {
+    try {
+      const t = new URL(target), p = new URL(prefix);
+      return t.origin === p.origin && t.pathname.startsWith(p.pathname);
+    } catch (_) { return false; }
   }
-  const url = new URL(`https://www.facebook.com/${process.env.FACEBOOK_GRAPH_VERSION || 'v24.0'}/dialog/oauth`);
-  url.search = new URLSearchParams({client_id:config.clientId,redirect_uri:config.callbackUrl,state,scope:'email,public_profile'}).toString();
+  return target.startsWith(prefix);
+}
+function resolveRedirect(requested) {
+  const fallback = process.env.APP_REDIRECT_URL;
+  const target = requested === undefined || requested === '' ? fallback : requested;
+  if (typeof target !== 'string' || target.length > 500) throw serviceError(400,'redirect_uri inválida',['redirect_uri']);
+  try { new URL(target); } catch (_) {
+    if (target === fallback) throw serviceError(503,'APP_REDIRECT_URL no está configurada correctamente');
+    throw serviceError(400,'redirect_uri inválida',['redirect_uri']);
+  }
+  if (!allowedRedirects().some(prefix => redirectMatches(target,prefix)))
+    throw serviceError(400,'redirect_uri no está permitida. Agrégala a APP_REDIRECT_ALLOWLIST',['redirect_uri']);
+  return target;
+}
+function withParams(base,params) {
+  const url = new URL(base);
+  for (const [k,v] of Object.entries(params)) url.searchParams.set(k,v);
   return url.toString();
 }
+async function startOAuth(provider,requestedRedirect) {
+  if (!LoginStrategyFactory.isOAuth(provider)) throw serviceError(404,'Proveedor OAuth no soportado');
+  const strategy = LoginStrategyFactory.create(provider);
+  strategy.config; // valida credenciales antes de guardar el estado
+  const redirectUri = resolveRedirect(requestedRedirect);
+  const state = crypto.randomBytes(32).toString('hex');
+  await getPool().query("INSERT INTO authentication.oauth_states(state,provider,redirect_uri,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '10 minutes')",[state,provider,redirectUri]);
+  return strategy.authorizationUrl(state);
+}
+/** Consume el state (un solo uso, 10 minutos) y devuelve la dirección de retorno guardada. */
 async function consumeOAuthState(provider,state) {
   if (typeof state !== 'string' || !state) throw serviceError(401,'Estado OAuth inválido o vencido');
-  const {rowCount} = await getPool().query(
-    'DELETE FROM authentication.oauth_states WHERE state=$1 AND provider=$2 AND expires_at>NOW()',
+  const {rows} = await getPool().query(
+    'DELETE FROM authentication.oauth_states WHERE state=$1 AND provider=$2 AND expires_at>NOW() RETURNING redirect_uri',
     [state,provider]
   );
-  if (!rowCount) throw serviceError(401,'Estado OAuth inválido o vencido');
-}
-async function getOAuthProfile(provider,code) {
-  const config = oauthConfig(provider);
-  if (provider === 'google') {
-    const client = new OAuth2Client(config.clientId,config.clientSecret,config.callbackUrl);
-    let tokens;
-    try {
-      ({tokens} = await client.getToken(code));
-    } catch (error) {
-      if (error?.response?.status === 401 || error?.response?.data?.error === 'invalid_client')
-        throw serviceError(401,'Google rechazó las credenciales OAuth. Revisa el Client Secret configurado');
-      throw error;
-    }
-    if (!tokens.id_token) throw serviceError(401,'Google no devolvió un token de identidad');
-    const ticket = await client.verifyIdToken({idToken:tokens.id_token,audience:config.clientId});
-    const profile = ticket.getPayload();
-    if (!profile?.sub || !profile.email || !profile.email_verified)
-      throw serviceError(401,'La cuenta de Google no tiene un correo verificado');
-    return {providerId:profile.sub,correo:cleanEmail(profile.email),nombre:profile.name || profile.email};
-  }
-  const version = process.env.FACEBOOK_GRAPH_VERSION || 'v24.0';
-  const tokenUrl = new URL(`https://graph.facebook.com/${version}/oauth/access_token`);
-  tokenUrl.search = new URLSearchParams({client_id:config.clientId,client_secret:config.clientSecret,redirect_uri:config.callbackUrl,code}).toString();
-  const tokenResponse = await fetch(tokenUrl);
-  const tokenData = await tokenResponse.json();
-  if (!tokenResponse.ok || !tokenData.access_token) throw serviceError(401,'Facebook rechazó el código de autorización');
-  const profileUrl = new URL(`https://graph.facebook.com/${version}/me`);
-  profileUrl.search = new URLSearchParams({fields:'id,name,email',access_token:tokenData.access_token}).toString();
-  const profileResponse = await fetch(profileUrl);
-  const profile = await profileResponse.json();
-  if (!profileResponse.ok || !profile.id || !profile.email)
-    throw serviceError(401,'Facebook no proporcionó un correo para esta cuenta');
-  return {providerId:profile.id,correo:cleanEmail(profile.email),nombre:profile.name || profile.email};
+  if (!rows[0]) throw serviceError(401,'Estado OAuth inválido o vencido');
+  return rows[0].redirect_uri || process.env.APP_REDIRECT_URL;
 }
 async function findOrCreateOAuthAccount(provider,profile) {
   const client = await getPool().connect();
@@ -91,16 +100,18 @@ async function findOrCreateOAuthAccount(provider,profile) {
       await client.query('COMMIT');
       return linked.rows[0];
     }
+    // Si ya existe una cuenta con el mismo correo se vincula (no se duplica).
     const found = await client.query('SELECT id,correo FROM authentication.accounts WHERE correo=$1 FOR UPDATE',[profile.correo]);
     let account = found.rows[0];
     if (account) {
       await client.query('UPDATE authentication.accounts SET verificado=true WHERE id=$1',[account.id]);
     } else {
       const created = await client.query(`INSERT INTO authentication.accounts(nombre,correo,verificado)
-        VALUES($1,$2,true) RETURNING id,correo`,[profile.nombre,profile.correo]);
+        VALUES($1,$2,true) RETURNING id,correo`,[profile.nombre.slice(0,120),profile.correo]);
       account = created.rows[0];
     }
-    await client.query('INSERT INTO authentication.oauth_identities(account_id,provider,provider_user_id) VALUES($1,$2,$3)',
+    await client.query(`INSERT INTO authentication.oauth_identities(account_id,provider,provider_user_id) VALUES($1,$2,$3)
+      ON CONFLICT (account_id,provider) DO UPDATE SET provider_user_id=EXCLUDED.provider_user_id`,
       [account.id,provider,profile.providerId]);
     await client.query('COMMIT');
     return account;
@@ -116,19 +127,29 @@ function validateOAuthCallback({code,error}) {
   if (error) throw serviceError(400,'El proveedor rechazó la autenticación');
   if (typeof code !== 'string' || !code) throw serviceError(400,'El proveedor no devolvió un código de autorización');
 }
+/**
+ * Completa el flujo: valida el state, canjea el código con la estrategia del proveedor, crea o vincula
+ * la cuenta y redirige con un código de un solo uso (el JWT nunca viaja en la URL).
+ * Si el usuario cancela o el proveedor falla, se vuelve a la app con ?error=... para que lo muestre.
+ */
 async function completeOAuth(provider,{code,state,error}) {
-  await consumeOAuthState(provider,state);
-  validateOAuthCallback({code,error});
-  const profile = await getOAuthProfile(provider,code);
-  const account = await findOrCreateOAuthAccount(provider,profile);
-  const oneTimeCode = crypto.randomBytes(32).toString('hex');
-  await getPool().query("INSERT INTO authentication.oauth_codes(code_hash,account_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '5 minutes')",
-    [hash(oneTimeCode),account.id]);
-  let redirect;
-  try { redirect = new URL(process.env.APP_REDIRECT_URL); }
-  catch (_) { throw serviceError(503,'APP_REDIRECT_URL no está configurada correctamente'); }
-  redirect.searchParams.set('codigo',oneTimeCode);
-  return redirect.toString();
+  if (!LoginStrategyFactory.isOAuth(provider)) throw serviceError(404,'Proveedor OAuth no soportado');
+  const redirectUri = await consumeOAuthState(provider,state);
+  if (!redirectUri) throw serviceError(503,'APP_REDIRECT_URL no está configurada correctamente');
+  try {
+    validateOAuthCallback({code,error});
+    const profile = await LoginStrategyFactory.create(provider).authenticate({code});
+    profile.correo = cleanEmail(profile.correo);
+    const account = await findOrCreateOAuthAccount(provider,profile);
+    const oneTimeCode = crypto.randomBytes(32).toString('hex');
+    await getPool().query("INSERT INTO authentication.oauth_codes(code_hash,account_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '5 minutes')",
+      [hash(oneTimeCode),account.id]);
+    return withParams(redirectUri,{codigo:oneTimeCode});
+  } catch (e) {
+    if (!e.publicMessage || (e.status || 500) >= 500) console.error('OAuth:',e);
+    const mensaje = e.publicMessage && (e.status || 500) < 500 ? e.publicMessage : 'No fue posible completar el ingreso externo';
+    return withParams(redirectUri,{error:mensaje});
+  }
 }
 async function exchangeOAuthCode(code) {
   if (typeof code !== 'string' || !code) throw serviceError(400,'Código OAuth requerido');
@@ -149,11 +170,14 @@ async function exchangeOAuthCode(code) {
     client.release();
   }
 }
-async function register({correo,nombre,password}) {
-  correo=cleanEmail(correo); nombre=String(nombre||'').trim();
-  if (!validateEmail(correo)) throw Object.assign(new Error(),{status:400,publicMessage:'Correo inválido',detalles:['correo']});
-  if (!nombre || nombre.length>120) throw Object.assign(new Error(),{status:400,publicMessage:'Nombre obligatorio (máximo 120 caracteres)',detalles:['nombre']});
-  if (!validatePassword(password)) throw Object.assign(new Error(),{status:400,publicMessage:'La contraseña requiere 8 caracteres, mayúscula, minúscula y número',detalles:['password']});
+async function register(data) {
+  requireObject(data);
+  const correo=cleanEmail(data.correo);
+  if(typeof data.nombre!=='string')throw serviceError(400,'Nombre obligatorio y debe ser texto',['nombre']);
+  const nombre=data.nombre.trim();
+  if (!nombre || nombre.length>120) throw serviceError(400,'Nombre obligatorio (máximo 120 caracteres)',['nombre']);
+  const password=data.password;
+  if (!validatePassword(password)) throw serviceError(400,'La contraseña requiere 8 caracteres, mayúscula, minúscula y número',['password']);
   const client=await getPool().connect();
   try {
     await client.query('BEGIN');
@@ -170,14 +194,17 @@ async function register({correo,nombre,password}) {
     return {mensaje:'Cuenta creada. Si el correo no llegó, solicite reenvío.'};
   } catch(e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }
-async function verify({correo,codigo}) {
-  correo=cleanEmail(correo);
+async function verify(data) {
+  requireObject(data);
+  const {correo,codigo}=data;
+  const email=cleanEmail(correo);
+  validateVerificationCode(codigo);
   const client=await getPool().connect();
   try {
     await client.query('BEGIN');
     const {rows}=await client.query(`SELECT v.id,v.code_hash,v.attempts,(v.expires_at>NOW()) AS vigente,a.id account_id
       FROM authentication.verification_codes v JOIN authentication.accounts a ON a.id=v.account_id
-      WHERE a.correo=$1 AND v.used=false ORDER BY v.id DESC LIMIT 1 FOR UPDATE`,[correo]);
+      WHERE a.correo=$1 AND v.used=false ORDER BY v.id DESC LIMIT 1 FOR UPDATE`,[email]);
     const v=rows[0];
     if (!v || !v.vigente || v.attempts>=5) throw Object.assign(new Error(),{status:400,publicMessage:'Código inválido o vencido'});
     if (hash(String(codigo||''))!==v.code_hash) {
@@ -202,7 +229,11 @@ async function resend(correo) {
   return {mensaje:'Código reenviado'};
 }
 async function login(data) {
-  const account=await LoginStrategyFactory.create('email').authenticate({correo:cleanEmail(data.correo),password:data.password});
+  requireObject(data);
+  const correo=cleanEmail(data.correo);
+  if(typeof data.password!=='string'||!data.password)
+    throw serviceError(400,'Contraseña obligatoria y debe ser texto',['password']);
+  const account=await LoginStrategyFactory.create('email').authenticate({correo,password:data.password});
   return {token:issueJwt(account),tipo:'Bearer'};
 }
-module.exports={register,verify,resend,login,issueJwt,hash,startOAuth,completeOAuth,exchangeOAuthCode,validateOAuthCallback};
+module.exports={register,verify,resend,login,issueJwt,hash,startOAuth,completeOAuth,exchangeOAuthCode,validateOAuthCallback,resolveRedirect};
