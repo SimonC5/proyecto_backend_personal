@@ -3,8 +3,13 @@ const assert = require('node:assert/strict');
 const http = require('node:http');
 const {Writable} = require('node:stream');
 const {once} = require('node:events');
+process.env.GESTION_TIMEOUT_MS = '10000';
 const {generarReporte} = require('../src/services/reportService');
 const reportController = require('../src/controllers/reportController');
+const {errorHandler} = require('../src/middleware/errors');
+const {validarDatos} = require('../src/clients/gestionClient');
+// Ejecuta el controlador y, si falla, el manejador central de errores (como lo hace Express).
+async function runController(req,res){await reportController.people(req,res,error=>errorHandler(error,req,res,()=>{}));}
 
 test('genera un PDF y reenvía el JWT al servicio de gestión', async t => {
   let receivedPath;
@@ -46,11 +51,39 @@ test('responde 502 con un error claro cuando gestión no está disponible', asyn
   const originalError = console.error;
   console.error = () => {};
   try {
-    await reportController.people({headers:{authorization:'Bearer test'},user:{correo:'prueba@example.test'}},response);
+    await runController({headers:{authorization:'Bearer test'},user:{correo:'prueba@example.test'}},response);
   } finally {
     console.error = originalError;
   }
   assert.equal(response.statusCode,502);
+  assert.equal(response.body.error,'El servicio de gestión no está disponible');
+});
+
+test('responde 504 cuando gestión excede el timeout', async t => {
+  const server = http.createServer((_request,response) => {
+    setTimeout(() => {
+      if(!response.destroyed)response.end('[]');
+    },1000);
+  });
+  await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
+  t.after(() => new Promise((resolve,reject) => server.close(error => error ? reject(error) : resolve())));
+  process.env.GESTION_URL = `http://127.0.0.1:${server.address().port}`;
+  const originalTimeout = process.env.GESTION_TIMEOUT_MS;
+  process.env.GESTION_TIMEOUT_MS = '500';
+  const response = {
+    headersSent:false,
+    status(code){this.statusCode=code;return this;},
+    json(body){this.body=body;return this;}
+  };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await runController({headers:{authorization:'Bearer token'},user:{correo:'prueba@example.test'}},response);
+  } finally {
+    console.error = originalError;
+    process.env.GESTION_TIMEOUT_MS = originalTimeout;
+  }
+  assert.equal(response.statusCode,504);
   assert.equal(response.body.error,'El servicio de gestión no está disponible');
 });
 
@@ -75,4 +108,9 @@ test('crea páginas adicionales cuando el reporte supera una hoja', async t => {
 
   const pageCount = (Buffer.concat(chunks).toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length;
   assert.ok(pageCount > 1,`Se esperaban varias páginas y se encontraron ${pageCount}`);
+});
+test('rechaza con 502 los datos incompletos de gestión', () => {
+  assert.deepEqual(validarDatos([]),[]);
+  assert.throws(()=>validarDatos({}),{status:502});
+  assert.throws(()=>validarDatos([{nombre:'Ana'}]),{status:502,publicMessage:'Gestión devolvió datos incompletos (registro 1)'});
 });
