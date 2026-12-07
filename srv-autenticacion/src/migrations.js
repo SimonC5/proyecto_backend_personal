@@ -3,6 +3,8 @@
 const {getPool}=require('./db');
 const MIGRATIONS=[
   'ALTER TABLE authentication.oauth_states ADD COLUMN IF NOT EXISTS redirect_uri VARCHAR(500)',
+  'ALTER TABLE authentication.oauth_states ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ',
+  'ALTER TABLE authentication.oauth_states ADD COLUMN IF NOT EXISTS result_url TEXT',
 ];
 async function runMigrations(){
   if(!process.env.DATABASE_URL)return;

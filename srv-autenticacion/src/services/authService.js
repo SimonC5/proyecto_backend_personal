@@ -77,17 +77,35 @@ async function startOAuth(provider,requestedRedirect) {
   const redirectUri = resolveRedirect(requestedRedirect);
   const state = crypto.randomBytes(32).toString('hex');
   await getPool().query("INSERT INTO authentication.oauth_states(state,provider,redirect_uri,expires_at) VALUES($1,$2,$3,NOW()+INTERVAL '10 minutes')",[state,provider,redirectUri]);
-  return strategy.authorizationUrl(state);
+  return {url:strategy.authorizationUrl(state),redirectUri};
 }
-/** Consume el state (un solo uso, 10 minutos) y devuelve la dirección de retorno guardada. */
+/**
+ * Consume el state (un solo uso, 10 minutos). Si el proveedor o el navegador repiten la misma vuelta
+ * (Facebook y algunos navegadores lo hacen), se devuelve el mismo resultado de la primera vez en lugar
+ * de un error, para que el usuario termine en la app.
+ */
 async function consumeOAuthState(provider,state) {
   if (typeof state !== 'string' || !state) throw serviceError(401,'Estado OAuth inválido o vencido');
   const {rows} = await getPool().query(
-    'DELETE FROM authentication.oauth_states WHERE state=$1 AND provider=$2 AND expires_at>NOW() RETURNING redirect_uri',
+    `UPDATE authentication.oauth_states SET used_at=NOW()
+     WHERE state=$1 AND provider=$2 AND expires_at>NOW() AND used_at IS NULL RETURNING redirect_uri`,
     [state,provider]
   );
-  if (!rows[0]) throw serviceError(401,'Estado OAuth inválido o vencido');
-  return rows[0].redirect_uri || process.env.APP_REDIRECT_URL;
+  if (rows[0]) return {redirectUri:rows[0].redirect_uri || process.env.APP_REDIRECT_URL};
+  for (let i=0;i<20;i++) {
+    const prev = await getPool().query(
+      `SELECT result_url FROM authentication.oauth_states
+       WHERE state=$1 AND provider=$2 AND used_at>NOW()-INTERVAL '2 minutes'`,[state,provider]);
+    if (!prev.rows[0]) break;
+    if (prev.rows[0].result_url) return {replayUrl:prev.rows[0].result_url};
+    await new Promise(r=>setTimeout(r,500));
+  }
+  throw serviceError(401,'Estado OAuth inválido o vencido');
+}
+async function saveOAuthResult(state,url) {
+  try { await getPool().query('UPDATE authentication.oauth_states SET result_url=$1 WHERE state=$2',[url,state]); }
+  catch (e) { console.error('OAuth: no se guardó el resultado',e.message); }
+  return url;
 }
 async function findOrCreateOAuthAccount(provider,profile) {
   const client = await getPool().connect();
@@ -134,7 +152,8 @@ function validateOAuthCallback({code,error}) {
  */
 async function completeOAuth(provider,{code,state,error}) {
   if (!LoginStrategyFactory.isOAuth(provider)) throw serviceError(404,'Proveedor OAuth no soportado');
-  const redirectUri = await consumeOAuthState(provider,state);
+  const {redirectUri,replayUrl} = await consumeOAuthState(provider,state);
+  if (replayUrl) return replayUrl;
   if (!redirectUri) throw serviceError(503,'APP_REDIRECT_URL no está configurada correctamente');
   try {
     validateOAuthCallback({code,error});
@@ -144,11 +163,11 @@ async function completeOAuth(provider,{code,state,error}) {
     const oneTimeCode = crypto.randomBytes(32).toString('hex');
     await getPool().query("INSERT INTO authentication.oauth_codes(code_hash,account_id,expires_at) VALUES($1,$2,NOW()+INTERVAL '5 minutes')",
       [hash(oneTimeCode),account.id]);
-    return withParams(redirectUri,{codigo:oneTimeCode});
+    return saveOAuthResult(state,withParams(redirectUri,{codigo:oneTimeCode}));
   } catch (e) {
     if (!e.publicMessage || (e.status || 500) >= 500) console.error('OAuth:',e);
     const mensaje = e.publicMessage && (e.status || 500) < 500 ? e.publicMessage : 'No fue posible completar el ingreso externo';
-    return withParams(redirectUri,{error:mensaje});
+    return saveOAuthResult(state,withParams(redirectUri,{error:mensaje}));
   }
 }
 async function exchangeOAuthCode(code) {
@@ -236,4 +255,4 @@ async function login(data) {
   const account=await LoginStrategyFactory.create('email').authenticate({correo,password:data.password});
   return {token:issueJwt(account),tipo:'Bearer'};
 }
-module.exports={register,verify,resend,login,issueJwt,hash,startOAuth,completeOAuth,exchangeOAuthCode,validateOAuthCallback,resolveRedirect};
+module.exports={withParams,register,verify,resend,login,issueJwt,hash,startOAuth,completeOAuth,exchangeOAuthCode,validateOAuthCallback,resolveRedirect};

@@ -1,8 +1,8 @@
 import type { File } from 'expo-file-system';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Platform, Text } from 'react-native';
 import { Banner, Button, Card, Screen, s } from '../../../components/ui';
-import { abrirPdf, compartirPdf, descargarReportePdf } from '../../../lib/reporte';
+import { abrirPdf, compartirPdf, descargarReportePdf, descargarReportePdfWeb } from '../../../lib/reporte';
 import { useSession } from '../../../lib/session';
 
 export default function Reportes() {
@@ -10,12 +10,20 @@ export default function Reportes() {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [generando, setGenerando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [descargado, setDescargado] = useState<string | null>(null);
 
   async function generar() {
     setError(null);
     setGenerando(true);
+    setDescargado(null);
     try {
-      const f = await descargarReportePdf(() => void cerrarSesion('Tu sesión venció. Inicia sesión de nuevo.'));
+      const alExpirar = () => void cerrarSesion('Tu sesión venció. Inicia sesión de nuevo.');
+      if (Platform.OS === 'web') {
+        const nombre = await descargarReportePdfWeb(alExpirar);
+        setDescargado(`Descargado: ${nombre} (revisa tu carpeta de descargas).`);
+        return;
+      }
+      const f = await descargarReportePdf(alExpirar);
       setArchivo(f);
       await abrirPdf(f);
     } catch (e) {
@@ -41,7 +49,8 @@ export default function Reportes() {
         Genera un PDF con todas las personas activas, sus teléfonos y perfiles sociales. Se crea en el servidor de reportes.
       </Text>
       <Banner message={error} />
-      <Button title="Generar y abrir PDF" onPress={generar} loading={generando} />
+      <Banner kind="ok" message={descargado} />
+      <Button title={Platform.OS === 'web' ? 'Generar y descargar PDF' : 'Generar y abrir PDF'} onPress={generar} loading={generando} />
       {generando ? (
         <Text style={[s.muted, { textAlign: 'center' }]}>
           Generando… el servidor consulta a Gestión y puede tardar si estaba dormido.
