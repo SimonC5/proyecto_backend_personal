@@ -25,6 +25,16 @@ no `localhost`.
 > **Render gratis duerme los servicios.** La primera petición puede tardar hasta ~1 minuto; la app espera
 > hasta 70 s y lo avisa en pantalla. La pestaña **Cuenta → Probar conexión** sirve para despertarlos.
 
+## Versión web (Vercel)
+
+La app también corre en el navegador (necesita `react-native-web` y `@expo/metro-runtime`, ya incluidos;
+sin ellos la página queda en blanco). Para publicarla en Vercel: importa el repo, pon **Root Directory** =
+`app-mobile`, y Vercel usa `vercel.json` (build `npx expo export --platform web`, salida `dist`). Agrega allí las
+variables `EXPO_PUBLIC_AUTH_URL`, `EXPO_PUBLIC_GESTION_URL` y `EXPO_PUBLIC_REPORTES_URL` si no usas las URLs por
+defecto, y vuelve a desplegar después de cambiarlas (se incrustan al compilar).
+
+Local: `npm run web`.
+
 ## Pantallas
 
 - **Ingresar / Crear cuenta / Verificar correo** — contraseña con mayúscula, minúscula y número (8+); código de 6 dígitos con reenvío.
