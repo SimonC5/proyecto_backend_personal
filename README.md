@@ -45,7 +45,8 @@ proyecto_backend_personal/
 ├── docs/evidencias/                 # agregar capturas reales
 ├── srv-autenticacion/
 ├── srv-gestion/
-└── srv-reportes/
+├── srv-reportes/
+└── app-mobile/                      # app Expo / React Native que consume los tres servicios
 ```
 
 Cada carpeta de servicio es autocontenida y tiene `package.json`, `.env.example`, `.gitignore` y `src/`. Para cumplir la entrega por ramas, cree un repositorio Git y publique:
@@ -96,7 +97,8 @@ Revise cada `.env.example`. Variables importantes:
 - `EMAILJS_SERVICE_ID`, `EMAILJS_TEMPLATE_ID`, `EMAILJS_PUBLIC_KEY`, `EMAILJS_PRIVATE_KEY`.
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL`.
 - `FACEBOOK_APP_ID`, `FACEBOOK_APP_SECRET`, `FACEBOOK_CALLBACK_URL`.
-- `APP_REDIRECT_URL`: URL de retorno con el código de un solo uso.
+- `APP_REDIRECT_URL`: URL de retorno predeterminada con el código de un solo uso.
+- `APP_REDIRECT_ALLOWLIST`: prefijos adicionales permitidos como `redirect_uri` (app móvil), separados por comas.
 - `GESTION_URL`: dirección HTTPS pública de gestión en producción.
 - `GESTION_TIMEOUT_MS`: tiempo máximo de espera de Reportes para Gestión (10 000 ms por defecto).
 
@@ -112,18 +114,21 @@ Registre exactamente las URLs de callback de cada servicio en Google Cloud Conso
 
 El flujo OAuth está implementado: cada inicio genera y persiste un estado de un solo uso, valida la respuesta del proveedor y redirige a `APP_REDIRECT_URL` con un código de sesión de un solo uso (vigencia de 5 minutos). La aplicación cliente debe canjearlo mediante `POST /api/auth/oauth/token` con `{ "codigo": "..." }`. Los estados vencen a los 10 minutos. Si faltan credenciales, el servicio responde con un error claro; complete las credenciales y registre las URLs callback antes de probarlo con Google o Facebook. Las pruebas locales no sustituyen esa verificación externa.
 
+**Retorno configurable (app móvil):** el inicio acepta `?redirect_uri=...`. El valor se valida contra `APP_REDIRECT_URL` y los prefijos de `APP_REDIRECT_ALLOWLIST` (por ejemplo `appmobile://,exp://`) y se guarda junto al `state`. Al volver del proveedor se redirige a esa dirección con `?codigo=...` o, si el usuario canceló, Facebook no entregó correo o el proveedor falló, con `?error=mensaje`. Así la app muestra el error en vez de quedarse en una página JSON. Si ya existe una cuenta con el mismo correo, la identidad se vincula a ella (no se duplica).
+
 Si EmailJS falla durante el registro, la cuenta queda creada y pendiente de verificación; el servicio devuelve `503`. Configure EmailJS y solicite un nuevo código con `/api/auth/reenviar-verificacion`.
 
 ## Patrones de diseño implementados
 
-| Patrón | Servicio / archivo | Problema que resuelve y justificación |
-|---|---|---|
-| Strategy | autenticación `src/strategies/` | Encapsula la autenticación local por correo; OAuth usa callbacks propios del servicio. |
-| Repository (Adapter) | gestión `src/models/` | Aísla las consultas SQL de los controladores y servicios. |
-| Facade | reportes `src/services/reportService.js` | `generarReporte()` coordina consulta HTTPS, organización de datos y creación del PDF. |
-| Singleton | `src/db.js` de cada servicio | Comparte una única instancia de conexión/pool por proceso. |
+Los tres patrones evaluados están en el flujo real de cada servicio (no son ejemplos aislados):
 
-Los patrones se usan en el flujo de ejecución, no son ejemplos aislados.
+| # | Patrón | Dónde | Problema que resuelve | Cómo se usa en el flujo |
+|---|---|---|---|---|
+| 1 | **Strategy** (con fábrica) | autenticación `src/strategies/loginStrategies.js` | Hay tres formas de ingresar (correo, Google, Facebook) con pasos distintos; sin el patrón, `authService` tendría `if/else` por proveedor y cada proveedor nuevo obligaría a modificarlo. | `login()` pide `LoginStrategyFactory.create('email')`; `startOAuth()` y `completeOAuth()` piden la estrategia `google` o `facebook`, que construye la URL de autorización y canjea el código. Todas exponen `authenticate()` y devuelven una identidad normalizada. |
+| 2 | **Repository** | gestión `src/repositories/` | El SQL mezclado en los controladores dificultaba probar y cambiar la persistencia. | `personRepository`, `phoneRepository`, `networkRepository` y `profileRepository` heredan de `BaseRepository` y concentran todo el SQL parametrizado. `services/personalService.js` aplica las reglas y los controladores solo traducen HTTP. |
+| 3 | **Facade** | reportes `src/services/reportService.js` | Generar el PDF exige consultar Gestión por HTTPS, validar los datos, componer y paginar el documento. | El controlador solo llama `generarReporte()`; la fachada usa `clients/gestionClient.js` (timeout y validación) y PDFKit. |
+
+Adicionalmente, `src/db.js` de autenticación y gestión aplica **Singleton** (un único pool de conexiones por proceso); se menciona como apoyo, no como uno de los tres patrones evaluados.
 
 ## Endpoints
 
@@ -135,8 +140,8 @@ Los patrones se usan en el flujo de ejecución, no son ejemplos aislados.
 | POST | `/reenviar-verificacion` | Genera y envía otro código |
 | POST | `/login` | Devuelve JWT |
 | GET | `/perfil` | Perfil de la sesión |
-| GET | `/google` y `/google/callback` | Inicio y callback Google |
-| GET | `/facebook` y `/facebook/callback` | Inicio y callback Facebook |
+| GET | `/google?redirect_uri=...` y `/google/callback` | Inicio y callback Google |
+| GET | `/facebook?redirect_uri=...` y `/facebook/callback` | Inicio y callback Facebook |
 | POST | `/oauth/token` | Cambia código de un solo uso por JWT |
 | GET | `/oauth/resultado` | Página sencilla para inspeccionar el código |
 
@@ -170,6 +175,10 @@ Todos los servicios responden errores JSON con la forma:
 ```
 
 Códigos principales: 400 validación, 401 token/credenciales, 403 cuenta no verificada, 404 inexistente, 409 duplicado/relación, 500 error interno, 502/503 dependencia no disponible.
+
+## App móvil (React Native / Expo)
+
+La carpeta `app-mobile/` contiene la app que consume los tres servicios (registro, verificación, login, Google/Facebook, CRUD completo y descarga del PDF). Instrucciones en [app-mobile/README.md](app-mobile/README.md). La app no forma parte de ninguna rama de microservicio; vive en `main` junto a la documentación.
 
 ## Postman
 
