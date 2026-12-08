@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Alert, FlatList, RefreshControl, Text, View } from 'react-native';
+import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { Banner, Button, Card, Empty, Field, Loading, colors, s } from '../../../components/ui';
+import { confirmarEliminar } from '../../../lib/confirmar';
 import { redesApi } from '../../../lib/api';
 import { useRemote } from '../../../lib/useRemote';
 import { validarTexto } from '../../../lib/validate';
@@ -97,10 +98,9 @@ export default function Redes() {
                     title="Eliminar"
                     variant="danger"
                     onPress={() =>
-                      Alert.alert('Eliminar red', `¿Eliminar "${item.nombre}"?`, [
-                        { text: 'Cancelar', style: 'cancel' },
-                        { text: 'Eliminar', style: 'destructive', onPress: () => ejecutar(() => redesApi.eliminar(item.id)) },
-                      ])
+                      confirmarEliminar('Eliminar red', `¿Eliminar "${item.nombre}"?`, () =>
+                        ejecutar(() => redesApi.eliminar(item.id)),
+                      )
                     }
                   />
                 </View>

@@ -1,6 +1,7 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { confirmarEliminar } from '../../../lib/confirmar';
 import { Banner, Button, Card, Loading, Screen, s } from '../../../components/ui';
 import { perfilesApi, personasApi, telefonosApi } from '../../../lib/api';
 import { useRemote } from '../../../lib/useRemote';
@@ -20,23 +21,16 @@ export default function DetallePersona() {
   });
 
   function confirmar(titulo: string, mensaje: string, accion: () => Promise<unknown>, alTerminar?: () => void) {
-    Alert.alert(titulo, mensaje, [
-      { text: 'Cancelar', style: 'cancel' },
-      {
-        text: 'Eliminar',
-        style: 'destructive',
-        onPress: async () => {
-          setAccionError(null);
-          try {
-            await accion();
-            if (alTerminar) alTerminar();
-            else await reload();
-          } catch (e) {
-            setAccionError(e instanceof Error ? e.message : 'No se pudo completar la acción');
-          }
-        },
-      },
-    ]);
+    confirmarEliminar(titulo, mensaje, async () => {
+      setAccionError(null);
+      try {
+        await accion();
+        if (alTerminar) alTerminar();
+        else await reload();
+      } catch (e) {
+        setAccionError(e instanceof Error ? e.message : 'No se pudo completar la acción');
+      }
+    });
   }
 
   if (loading) return <Loading text="Cargando…" />;
