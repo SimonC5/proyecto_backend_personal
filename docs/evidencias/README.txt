@@ -1,30 +1,26 @@
 Evidencias de despliegue y pruebas
 
-Servicios publicados en Render (GET /):
-- Autenticacion: https://proyecto-backend-personal-tyye.onrender.com/
-- Gestion: https://proyecto-backend-personal-1.onrender.com/
-- Reportes: https://proyecto-backend-personal-2.onrender.com/
+Pruebas en producción con fecha y resultados: pruebas-produccion.md
 
-Capturas de respuestas de salud recibidas:
-- render-autenticacion-activo.png
-- render-gestion-activo.png
-- render-reportes-activo.png
+Capturas incluidas:
+- render-autenticacion-activo.png, render-gestion-activo.png, render-reportes-activo.png
+  (GET / de los tres servicios en Render)
+- reporte_ejemplo.pdf (PDF generado por srv-reportes con datos ficticios: 23 personas,
+  tildes, eñes, URL larga, personas "Sin registros", 4 páginas con "Página X de Y")
 
-Pruebas adicionales reportadas por el aprendiz:
-- EmailJS entrego el correo de verificacion.
-- Inicio de sesion con Google y Facebook completado.
-- CRUD probado contra Supabase localmente.
-- Reporte PDF descargado desde Reportes en Render con sesion autenticada.
-- La coleccion Postman incluye solicitudes para los endpoints de autenticacion,
-  CRUD y reportes. La ejecucion de toda la coleccion en Postman contra Render
-  aun debe realizarse y documentarse si el evaluador la solicita.
-- La salida PDF se reviso con datos ficticios acentuados en un reporte
-  multipagina; los campos requeridos estuvieron presentes y el texto quedo
-  dentro de los limites de cada pagina. El PDF real de produccion no se guarda
-  aqui porque puede contener datos personales.
+Capturas que agrega el aprendiz (tapar tokens, códigos y datos personales):
+ 01-registro.png             App o Postman: POST /api/auth/registro con respuesta 201
+ 02-correo-emailjs.png       Correo recibido con el código de verificación
+ 03-verificar.png            POST /api/auth/verificar -> "Correo verificado"
+ 04-login-sin-verificar.png  Login antes de verificar -> 403
+ 05-login-jwt.png            POST /api/auth/login -> token
+ 06-google.png               Ingreso con Google terminado en la app (pantalla Personas)
+ 07-facebook.png             Ingreso con Facebook terminado en la app
+ 08-personas-crud.png        Crear / editar / eliminar persona (Postman o app)
+ 09-telefonos.png            Teléfono creado y consulta por persona
+ 10-redes-perfiles-409.png   Perfil duplicado -> 409
+ 11-reporte-pdf.png          PDF descargado desde Render, abierto
+ 12-sin-token-401.png        Gestión o reportes sin token -> 401
+ 13-postman-runner.png       Ejecución de la colección de Postman contra Render
 
-Las pruebas adicionales anteriores fueron confirmadas en la conversacion; no se
-adjuntan capturas que muestren correo, datos personales, claves o tokens. Si la
-entrega exige evidencia visual de ellas, agregar capturas redactadas antes de
-compartir el repositorio. No subir tokens, archivos .env ni PDFs con datos
-personales reales.
+No subir tokens, archivos .env ni PDFs con datos personales reales.

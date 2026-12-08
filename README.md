@@ -6,9 +6,16 @@ Solución Node.js/Express organizada en tres microservicios independientes:
 - `srv-gestion` (puerto 3000): personas, teléfonos, redes sociales y perfiles sociales.
 - `srv-reportes` (puerto 3002): PDF generado con PDFKit; obtiene datos por HTTPS desde gestión.
 
-> **Estado de entrega:** este repositorio contiene el código base, SQL, documentación y colección Postman. No se puede afirmar que esté desplegado ni que Google, Facebook, EmailJS o Supabase estén configurados sin las credenciales y cuentas del aprendiz. Esos pasos se explican abajo. Antes de entregar, ejecutar pruebas y completar las evidencias reales.
+> **Estado de entrega:** los tres servicios están desplegados en Render con la base de datos en Supabase, y la app móvil/web los consume. Las pruebas en producción, con fecha y resultados, están en [docs/evidencias/pruebas-produccion.md](docs/evidencias/pruebas-produccion.md); las capturas, en [docs/evidencias/](docs/evidencias/).
 
-Consulta [docs/cobertura-rubrica.md](docs/cobertura-rubrica.md) para ver el estado de cada criterio y distinguir las pruebas locales de las validaciones externas pendientes.
+| Servicio | Rama | URL pública |
+|---|---|---|
+| Autenticación | `srv-autenticacion` | https://proyecto-backend-personal-tyye.onrender.com |
+| Gestión de personal | `srv-gestion` | https://proyecto-backend-personal-1.onrender.com |
+| Reportes PDF | `srv-reportes` | https://proyecto-backend-personal-2.onrender.com |
+| App React Native / web | `app-mobile` | se ejecuta con Expo (ver la rama) |
+
+Consulta [docs/cobertura-rubrica.md](docs/cobertura-rubrica.md) para ver cómo se cumple cada criterio de la rúbrica.
 
 ## Arquitectura
 
@@ -32,30 +39,33 @@ flowchart LR
 - Credenciales OAuth de Google y Meta/Facebook.
 - Git y cuenta de Render o Vercel.
 
-## Estructura
+## Estructura y ramas
+
+El repositorio tiene una rama por microservicio. Cada rama de servicio contiene **solo** ese microservicio en la raíz y es la que despliega Render. `main` contiene únicamente la documentación, el SQL, la colección de Postman y las evidencias.
+
+| Rama | Contenido |
+|---|---|
+| `main` | `README.md`, `parametrization/` (SQL), `postman/`, `docs/` (cobertura de la rúbrica y evidencias) |
+| `srv-autenticacion` | microservicio de autenticación (`package.json`, `.env.example`, `src/`, `test/`) |
+| `srv-gestion` | microservicio de gestión de personal |
+| `srv-reportes` | microservicio de reportes PDF |
+| `app-mobile` | app Expo / React Native que consume los tres servicios |
 
 ```text
-proyecto_backend_personal/
+main
 ├── README.md
 ├── parametrization/
 │   ├── authentication.sql
 │   └── personal_management.sql
 ├── postman/
 │   └── backend_personal.postman_collection.json
-├── docs/evidencias/                 # agregar capturas reales
-├── srv-autenticacion/
-├── srv-gestion/
-├── srv-reportes/
-└── app-mobile/                      # app Expo / React Native que consume los tres servicios
+└── docs/
+    ├── cobertura-rubrica.md
+    ├── guia-postman-crud.md
+    └── evidencias/
 ```
 
-Cada carpeta de servicio es autocontenida y tiene `package.json`, `.env.example`, `.gitignore` y `src/`. Para cumplir la entrega por ramas, cree un repositorio Git y publique:
-- `main`: README, SQL, Postman y docs.
-- `srv-autenticacion`: contenido de `srv-autenticacion/` en la raíz.
-- `srv-gestion`: contenido de `srv-gestion/` en la raíz.
-- `srv-reportes`: contenido de `srv-reportes/` en la raíz.
-
-Las ramas de servicios no deben fusionarse entre sí ni en `main`. Puede usar repositorios separados si su instructor lo permite, pero el documento exige las cuatro ramas.
+Cada servicio tiene capas separadas: `routes/` → `controllers/` → `services/` → `repositories/` o `strategies/` / `clients/`, con `middleware/` para JWT y el manejador central de errores.
 
 ## Base de datos Supabase
 
@@ -65,28 +75,29 @@ Las ramas de servicios no deben fusionarse entre sí ni en `main`. Puede usar re
 4. Configure cada servicio con su propia cadena `DATABASE_URL`, usando SSL.
 5. El servicio de autenticación utiliza únicamente el esquema `authentication`; gestión utiliza únicamente `personal_management`. Reportes no tiene conexión a base de datos.
 
-Si no tienes acceso al SQL Editor, instala primero las dependencias de `srv-autenticacion`, configura `DATABASE_URL` en `srv-autenticacion/.env` y, desde la raíz del proyecto, ejecuta `node scripts/setupDatabase.js`. El script aplica ambos archivos SQL usando `pg`; no imprime ni guarda la cadena de conexión. Ejecútalo una sola vez por entorno; los scripts SQL usan operaciones idempotentes.
+Los scripts SQL son idempotentes (se pueden ejecutar más de una vez). Además, el servicio de autenticación aplica al arrancar las migraciones menores de su esquema (`src/migrations.js`).
 
 ## Instalación local
+
+Clone cada rama en su propia carpeta:
+
+```bash
+git clone -b srv-autenticacion https://github.com/SimonC5/proyecto_backend_personal srv-autenticacion
+git clone -b srv-gestion       https://github.com/SimonC5/proyecto_backend_personal srv-gestion
+git clone -b srv-reportes      https://github.com/SimonC5/proyecto_backend_personal srv-reportes
+git clone -b app-mobile        https://github.com/SimonC5/proyecto_backend_personal app-mobile
+```
 
 En cada carpeta de servicio:
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env   # en Windows: copiar y renombrar
+npm test
 npm start
 ```
 
-Configure primero las variables del `.env`. No suba ese archivo a Git. En Windows puede copiar `.env.example` y renombrar la copia a `.env`.
-Ejecute `npm test` en cada carpeta para validar JWT, entradas, errores OAuth sin credenciales y generación del PDF con una respuesta de gestión local de prueba.
-Con los tres servicios levantados y un `.env` válido en Gestión, ejecute `node scripts/smokeCrud.js` desde la raíz para probar CRUD real contra Supabase. El script crea datos temporales y los limpia al terminar.
-
-Orden recomendado:
-1. Inicie autenticación.
-2. Inicie gestión.
-3. Inicie reportes y configure `GESTION_URL=http://localhost:3000`.
-
-Pruebe `GET /` en los tres servicios.
+Orden recomendado: autenticación (3001), gestión (3000) y reportes (3002, con `GESTION_URL=http://localhost:3000`). Pruebe `GET /` en los tres.
 
 ## Variables de entorno
 
@@ -187,7 +198,7 @@ Códigos principales: 400 validación, 401 token/credenciales, 403 cuenta no ver
 
 ## App móvil (React Native / Expo)
 
-La carpeta `app-mobile/` contiene la app que consume los tres servicios (registro, verificación, login, Google/Facebook, CRUD completo y descarga del PDF). Instrucciones en [app-mobile/README.md](app-mobile/README.md). La app no forma parte de ninguna rama de microservicio; vive en `main` junto a la documentación.
+La app vive en la rama `app-mobile` (no es un microservicio, por eso no está en `main`). Consume los tres servicios: registro, verificación, login, Google/Facebook, CRUD completo y descarga del PDF. Funciona en Android/iOS con Expo y en el navegador (`npm run web`). Instrucciones en el README de esa rama.
 
 ## Postman
 
@@ -208,22 +219,7 @@ Para reportes, `GESTION_URL` debe ser la URL pública HTTPS de gestión. En los 
 
 ## Pruebas y evidencias
 
-Las capturas de las respuestas de salud de Render están en `docs/evidencias/`. Agregue allí capturas reales adicionales de correo de verificación, OAuth y CRUD solo si la evaluación requiere evidencia visual; oculte tokens, claves y datos personales. No invente capturas. No suba el PDF de producción si contiene información personal; use datos ficticios para un ejemplo compartible.
-
-## Git: historial progresivo sugerido
-
-```bash
-git init
-git add README.md parametrization postman docs
-git commit -m "docs: agrega estructura y documentación inicial"
-# Para cada servicio, cree su rama y agregue su contenido en la raíz.
-git checkout -b srv-autenticacion
-git add .
-git commit -m "feat(auth): implementa registro y verificación"
-git commit -am "feat(auth): agrega JWT y perfil"
-git checkout main
-git checkout -b srv-gestion
-# Agregue el contenido de srv-gestion en la raíz y haga commits separados.
-```
-
-No haga un único commit final: registre avances reales a medida que implemente y pruebe.
+- Pruebas automatizadas: `npm test` en cada rama de servicio (autenticación 8, gestión 5, reportes 7).
+- Prueba de punta a punta de la app contra los tres servicios: `npm run test:e2e` en la rama `app-mobile` (31 comprobaciones).
+- Pruebas contra el despliegue en Render: [docs/evidencias/pruebas-produccion.md](docs/evidencias/pruebas-produccion.md).
+- Capturas y PDF de ejemplo: [docs/evidencias/](docs/evidencias/). No se suben tokens, claves ni datos personales reales.
