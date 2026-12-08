@@ -130,6 +130,13 @@ Los tres patrones evaluados están en el flujo real de cada servicio (no son eje
 | 2 | **Repository** | gestión `src/repositories/` | El SQL mezclado en los controladores dificultaba probar y cambiar la persistencia. | `personRepository`, `phoneRepository`, `networkRepository` y `profileRepository` heredan de `BaseRepository` y concentran todo el SQL parametrizado. `services/personalService.js` aplica las reglas y los controladores solo traducen HTTP. |
 | 3 | **Facade** | reportes `src/services/reportService.js` | Generar el PDF exige consultar Gestión por HTTPS, validar los datos, componer y paginar el documento. | El controlador solo llama `generarReporte()`; la fachada usa `clients/gestionClient.js` (timeout y validación) y PDFKit. |
 
+Patrones de apoyo (además de los tres evaluados):
+
+| Patrón | Servicio / archivo | Uso |
+|---|---|---|
+| **Factory Method** | autenticación `src/strategies/loginStrategies.js` (`LoginStrategyFactory.create`) | Crea la estrategia según el tipo pedido (`email`, `google`, `facebook`) sin que `authService` conozca las clases concretas. |
+| **Adapter** | autenticación `GoogleLoginStrategy` / `FacebookLoginStrategy` | Convierten los perfiles de Google y Facebook a un mismo formato `{providerId, correo, nombre}`. |
+
 Adicionalmente, `src/db.js` de autenticación y gestión aplica **Singleton** (un único pool de conexiones por proceso); se menciona como apoyo, no como uno de los tres patrones evaluados.
 
 ## Endpoints
