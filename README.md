@@ -10,10 +10,14 @@ App Expo (React Native + TypeScript + Expo Router, SDK 58) que consume los tres 
 
 ## Ejecutar
 
+Esta rama contiene solo la app. Clónala en su propia carpeta:
+
 ```bash
+git clone -b app-mobile https://github.com/SimonC5/proyecto_backend_personal app-mobile
 cd app-mobile
 npm install
-npx expo start
+npx expo start        # Expo Go en el celular
+npm run web           # versión web en http://localhost:8081
 ```
 
 Escanea el QR con **Expo Go** (Android/iOS) o pulsa `a` para un emulador Android.
@@ -28,8 +32,7 @@ no `localhost`.
 ## Versión web (Vercel)
 
 La app también corre en el navegador (necesita `react-native-web` y `@expo/metro-runtime`, ya incluidos;
-sin ellos la página queda en blanco). Para publicarla en Vercel: importa el repo, pon **Root Directory** =
-`app-mobile`, y Vercel usa `vercel.json` (build `npx expo export --platform web`, salida `dist`). Agrega allí las
+sin ellos la página queda en blanco). Para publicarla en Vercel: importa el repo, elige la rama `app-mobile` (la app está en la raíz) y Vercel usa `vercel.json` (build `npx expo export --platform web`, salida `dist`). Agrega allí las
 variables `EXPO_PUBLIC_AUTH_URL`, `EXPO_PUBLIC_GESTION_URL` y `EXPO_PUBLIC_REPORTES_URL` si no usas las URLs por
 defecto, y vuelve a desplegar después de cambiarlas (se incrustan al compilar).
 
