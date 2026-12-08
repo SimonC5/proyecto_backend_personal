@@ -53,6 +53,15 @@ function redirectMatches(target,prefix) {
   }
   return target.startsWith(prefix);
 }
+// La app web en desarrollo puede abrirse en otro puerto (8082, 19006...) o como 127.0.0.1.
+// Se acepta cualquier puerto, pero solo en el propio equipo: http y host local exacto.
+const LOCAL_HOSTS = new Set(['localhost','127.0.0.1','[::1]']);
+function isLocalDevRedirect(target) {
+  try {
+    const u = new URL(target);
+    return u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname) && !u.username && !u.password;
+  } catch (_) { return false; }
+}
 function resolveRedirect(requested) {
   const fallback = process.env.APP_REDIRECT_URL;
   const target = requested === undefined || requested === '' ? fallback : requested;
@@ -61,7 +70,7 @@ function resolveRedirect(requested) {
     if (target === fallback) throw serviceError(503,'APP_REDIRECT_URL no está configurada correctamente');
     throw serviceError(400,'redirect_uri inválida',['redirect_uri']);
   }
-  if (!allowedRedirects().some(prefix => redirectMatches(target,prefix)))
+  if (!isLocalDevRedirect(target) && !allowedRedirects().some(prefix => redirectMatches(target,prefix)))
     throw serviceError(400,'redirect_uri no está permitida. Agrégala a APP_REDIRECT_ALLOWLIST',['redirect_uri']);
   return target;
 }

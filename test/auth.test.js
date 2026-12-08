@@ -88,4 +88,8 @@ test('solo permite volver a direcciones autorizadas después de OAuth', () => {
   assert.throws(()=>resolveRedirect('no es url'),{status:400});
   assert.equal(resolveRedirect('http://localhost:8081/oauth-callback'),'http://localhost:8081/oauth-callback');
   assert.throws(()=>resolveRedirect('http://localhost:8081.atacante.com/oauth-callback'),{status:400});
+  assert.equal(resolveRedirect('http://localhost:8082/oauth-callback'),'http://localhost:8082/oauth-callback');
+  assert.equal(resolveRedirect('http://127.0.0.1:8081/oauth-callback'),'http://127.0.0.1:8081/oauth-callback');
+  assert.throws(()=>resolveRedirect('https://localhost.atacante.com/oauth-callback'),{status:400});
+  assert.throws(()=>resolveRedirect('http://usuario@atacante.com:8082/oauth-callback'),{status:400});
 });
