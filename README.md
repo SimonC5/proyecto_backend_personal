@@ -29,6 +29,20 @@ no `localhost`.
 > **Render gratis duerme los servicios.** La primera petición puede tardar hasta ~1 minuto; la app espera
 > hasta 70 s y lo avisa en pantalla. La pestaña **Cuenta → Probar conexión** sirve para despertarlos.
 
+## Generar la APK (Android)
+
+La APK se compila en los servidores de Expo (EAS Build), así que no hace falta Android Studio. `eas.json` ya trae las URLs de Render en el perfil `preview`, que produce un `.apk` instalable.
+
+```bash
+npm install -g eas-cli
+eas login                      # cuenta gratuita de https://expo.dev
+eas build -p android --profile preview
+```
+
+La primera vez pregunta si crear el proyecto en Expo y si generar el keystore de Android: responde que sí a ambas. Al terminar (unos 10–20 min) muestra un enlace y un QR para descargar la APK. Ábrelo en el teléfono e instálala; Android pedirá permitir "instalar apps desconocidas".
+
+Google y Facebook funcionan en la APK porque vuelven por el esquema `appmobile://`, que el servicio de autenticación ya acepta.
+
 ## Versión web (Vercel)
 
 La app también corre en el navegador (necesita `react-native-web` y `@expo/metro-runtime`, ya incluidos;

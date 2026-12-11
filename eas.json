@@ -1,0 +1,29 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_AUTH_URL": "https://proyecto-backend-personal-tyye.onrender.com",
+        "EXPO_PUBLIC_GESTION_URL": "https://proyecto-backend-personal-1.onrender.com",
+        "EXPO_PUBLIC_REPORTES_URL": "https://proyecto-backend-personal-2.onrender.com"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_AUTH_URL": "https://proyecto-backend-personal-tyye.onrender.com",
+        "EXPO_PUBLIC_GESTION_URL": "https://proyecto-backend-personal-1.onrender.com",
+        "EXPO_PUBLIC_REPORTES_URL": "https://proyecto-backend-personal-2.onrender.com"
+      }
+    }
+  }
+}
